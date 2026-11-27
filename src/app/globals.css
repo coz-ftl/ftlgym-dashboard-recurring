@@ -21,6 +21,7 @@
   --color-field-border: #d0d5dd;
   --color-field-bg: #f9fafb;
   --color-canvas: #f6f7f9;
+  --color-bar-muted: #c9d6ee; /* chart bars outside the selected date range */
 
   /* Sidebar (on navy) */
   --color-nav-text: #c9d3e8;
