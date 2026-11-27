@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens — source: FTL-Monthly-AutoPay-Design-System.html (Epic Horizon, back office).
+ * Light theme only. Status colors are text-on-tint pairs and must always be paired with a label.
+ */
+@theme {
+  /* Brand & surfaces */
+  --color-navy-900: #0b1f44;
+  --color-stride: #1f4bc0;
+  --color-blue-600: #1a46c4;
+  --color-blue-50: #eef4ff;
+  --color-gold-400: #f5b301;
+
+  /* Text, borders, canvas */
+  --color-ink: #101828;
+  --color-slate: #5a6275;
+  --color-heading: #344054;
+  --color-line: #e4e7ec;
+  --color-line-soft: #eef0f3;
+  --color-field-border: #d0d5dd;
+  --color-field-bg: #f9fafb;
+  --color-canvas: #f6f7f9;
+
+  /* Sidebar (on navy) */
+  --color-nav-text: #c9d3e8;
+  --color-nav-muted: #8d9bba;
+
+  /* Semantic: text color + tint */
+  --color-success: #0f7a41;
+  --color-success-bg: #e6f4ec;
+  --color-info: #1d4ed8;
+  --color-info-bg: #e8effe;
+  --color-warning: #92400e;
+  --color-warning-bg: #fef3c7;
+  --color-danger: #b42318;
+  --color-danger-bg: #feeceb;
+  --color-neutral: #475467;
+  --color-neutral-bg: #f2f4f7;
+
+  --font-sans: var(--font-jakarta), Inter, system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-blue-600);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
