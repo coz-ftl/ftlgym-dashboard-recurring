@@ -23,7 +23,7 @@ export const defaultFilters: DashboardFilters = {
 // ----- Options shown in the dropdowns -----
 
 export const rangeOptions: { value: RangeId; label: string }[] = [
-  { value: "current-month", label: "1 – 5 Jun 2027" },
+  { value: "current-month", label: "1 - 5 Jun 2027" },
   { value: "last-3-months", label: "Last 3 months" },
   { value: "last-6-months", label: "Last 6 months" },
 ];
@@ -43,7 +43,7 @@ export const membershipTypeOptions: { value: MembershipTypeFilter; label: string
 
 // ----- Date helpers (UTC, so results never depend on the browser's time zone) -----
 
-function addDays(iso: string, days: number): string {
+export function addDays(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);

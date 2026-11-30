@@ -1,3 +1,4 @@
+import { slug, toCsv } from "@/lib/csv";
 import { filterTransactions } from "./lists";
 import { getDateRange } from "./filters";
 import type { Charge, DashboardFilters, Subscription } from "./types";
@@ -15,17 +16,6 @@ const HEADER = [
   "Status",
 ];
 
-/** Quotes a CSV cell when needed, and defuses text that a spreadsheet would run as a formula. */
-function cell(value: string | number): string {
-  let text = String(value);
-  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-function slug(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-}
-
 export type TransactionExport = { filename: string; csv: string; rowCount: number };
 
 /** Every transaction that matches the current filters, as CSV text plus a file name. */
@@ -37,7 +27,7 @@ export function buildTransactionExport(
   const rows = filterTransactions(subscriptions, charges, filters);
   const range = getDateRange(filters.range);
 
-  const lines = [
+  const lines: (string | number)[][] = [
     HEADER,
     ...rows.map(({ charge, subscription }) => [
       charge.id,
@@ -51,7 +41,7 @@ export function buildTransactionExport(
       charge.amount,
       charge.status,
     ]),
-  ].map((line) => line.map(cell).join(","));
+  ];
 
   const parts = ["autopay-transactions", range.from, "to", range.to];
   if (filters.region !== "all") parts.push(slug(filters.region));
@@ -59,7 +49,7 @@ export function buildTransactionExport(
 
   return {
     filename: `${parts.join("_")}.csv`,
-    csv: lines.join("\r\n"),
+    csv: toCsv(lines),
     rowCount: rows.length,
   };
 }

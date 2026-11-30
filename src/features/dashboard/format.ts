@@ -26,6 +26,17 @@ export function formatShortDate(iso: string): string {
   return `${day} ${MONTHS[month - 1]}`;
 }
 
+/** "2027-06-25" -> "25 Jun 2027" */
+export function formatDate(iso: string): string {
+  return `${formatShortDate(iso)} ${iso.slice(0, 4)}`;
+}
+
+/** "2026-11-25 18:25:22" -> "25 Nov 2026, 18:25" */
+export function formatDateTime(value: string): string {
+  const time = value.slice(11, 16);
+  return time ? `${formatDate(value.slice(0, 10))}, ${time}` : formatDate(value.slice(0, 10));
+}
+
 /** "2027-06-01" -> "Jun" */
 export function formatMonth(iso: string): string {
   return MONTHS[Number(iso.slice(5, 7)) - 1];

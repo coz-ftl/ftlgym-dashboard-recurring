@@ -1,5 +1,6 @@
 "use client";
 
+import { FilterSelect } from "@/components/ui/FilterSelect";
 import { membershipTypeOptions, rangeOptions, regionOptions } from "../filters";
 import type {
   DashboardFilters,
@@ -7,35 +8,6 @@ import type {
   RangeId,
   RegionFilter,
 } from "../types";
-
-type Option<T extends string> = { value: T; label: string };
-
-function FilterSelect<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: Option<T>[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <select
-      aria-label={label}
-      value={value}
-      onChange={(e) => onChange(e.target.value as T)}
-      className="h-10 rounded-lg border border-field-border bg-white px-2.5 text-[13px] text-ink"
-    >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-  );
-}
 
 type FilterBarProps = {
   filters: DashboardFilters;
