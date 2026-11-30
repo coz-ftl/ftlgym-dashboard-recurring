@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { formatDateTime, formatRupiah } from "@/features/dashboard/format";
 import { methodLabel, paymentTone, reconciliationTone } from "../display";
@@ -26,7 +27,6 @@ export function TransactionsTable({ rows, selectedId, onSelect }: Props) {
             <th scope="col" className={th}>Club</th>
             <th scope="col" className={`${th} text-right`}>Amount</th>
             <th scope="col" className={th}>Payment date</th>
-            <th scope="col" className={th}>Method</th>
             <th scope="col" className={th}>Status</th>
             <th scope="col" className={th}>Gateway ref</th>
             <th scope="col" className={th}>Reconciliation</th>
@@ -48,20 +48,32 @@ export function TransactionsTable({ rows, selectedId, onSelect }: Props) {
                     {t.id}
                   </button>
                 </td>
-                <td className={`${td} whitespace-nowrap text-slate tabular-nums`}>{t.subscriptionId}</td>
+                <td className={`${td} whitespace-nowrap`}>
+                  <Link
+                    href={`/subscriptions/${t.subscriptionId}`}
+                    className="text-slate tabular-nums no-underline hover:text-blue-600 hover:underline"
+                  >
+                    {t.subscriptionId}
+                  </Link>
+                </td>
                 <td className={`${td} max-w-[240px] font-semibold`}>{t.memberName}</td>
                 <td className={`${td} whitespace-nowrap text-heading`}>{t.club}</td>
                 <td className={`${td} text-right font-bold whitespace-nowrap tabular-nums`}>
                   {formatRupiah(t.amount)}
                 </td>
-                <td className={`${td} whitespace-nowrap text-heading`}>{formatDateTime(t.paidAt)}</td>
-                <td className={`${td} whitespace-nowrap text-heading`}>{methodLabel(t)}</td>
-                <td className={td}>
-                  <StatusPill label={t.status} tone={paymentTone[t.status]} />
+                <td className={`${td} whitespace-nowrap text-heading`}>
+                  {t.paidAt ? formatDateTime(t.paidAt) : "—"}
                 </td>
-                <td className={`${td} whitespace-nowrap text-slate tabular-nums`}>{t.gatewayRef}</td>
                 <td className={td}>
-                  <StatusPill label={t.reconciliation} tone={reconciliationTone[t.reconciliation]} />
+                  <StatusPill label={t.status} tone={paymentTone(t.status)} />
+                </td>
+                <td className={`${td} whitespace-nowrap text-slate tabular-nums`}>{t.gatewayRef || "—"}</td>
+                <td className={td}>
+                  {t.reconciliation ? (
+                    <StatusPill label={t.reconciliation} tone={reconciliationTone(t.reconciliation)} />
+                  ) : (
+                    <span className="text-slate">—</span>
+                  )}
                 </td>
               </tr>
             );

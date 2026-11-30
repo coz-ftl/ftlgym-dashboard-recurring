@@ -3,7 +3,15 @@
 import { useMemo, useRef, useState } from "react";
 import { Pagination } from "@/components/ui/Pagination";
 import { buildTransactionsExport } from "../export";
-import { clubOptions, defaultFilters, filterTransactions, rangePhrase, summarize } from "../filters";
+import {
+  clubOptions,
+  defaultFilters,
+  filterTransactions,
+  methodOptions,
+  rangePhrase,
+  statusOptions,
+  summarize,
+} from "../filters";
 import type { Transaction, TransactionFilters } from "../types";
 import { TransactionDetail } from "./TransactionDetail";
 import { TransactionFilterBar } from "./TransactionFilterBar";
@@ -21,7 +29,7 @@ type Props = {
 
 /**
  * Data flow on this page:
- *   rows  ->  filterTransactions() with the filters below  ->  summary bar + one page of the table
+ *   API (server)  ->  rows  ->  filterTransactions() with the filters below  ->  summary + one page of the table
  * Clicking a transaction ID shows its details underneath the table.
  */
 export function TransactionsView({ rows, today }: Props) {
@@ -31,6 +39,8 @@ export function TransactionsView({ rows, today }: Props) {
   const detailRef = useRef<HTMLDivElement>(null);
 
   const clubs = useMemo(() => clubOptions(rows), [rows]);
+  const statuses = useMemo(() => statusOptions(rows), [rows]);
+  const methods = useMemo(() => methodOptions(rows), [rows]);
   const filtered = useMemo(() => filterTransactions(rows, filters, today), [rows, filters, today]);
   const summary = useMemo(() => summarize(filtered), [filtered]);
 
@@ -59,6 +69,8 @@ export function TransactionsView({ rows, today }: Props) {
       <TransactionFilterBar
         filters={filters}
         clubOptions={clubs}
+        statusOptions={statuses}
+        methodOptions={methods}
         shown={filtered.length}
         total={rows.length}
         buildExport={() => buildTransactionsExport(filtered, filters, today)}

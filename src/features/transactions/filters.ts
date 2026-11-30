@@ -1,13 +1,6 @@
 import type { FilterOption } from "@/components/ui/FilterSelect";
 import { addDays } from "@/features/dashboard/filters";
-import type {
-  CardBrand,
-  PaymentStatus,
-  RangeFilter,
-  Transaction,
-  TransactionFilters,
-  TransactionSummary,
-} from "./types";
+import type { RangeFilter, Transaction, TransactionFilters, TransactionSummary } from "./types";
 
 export const defaultFilters: TransactionFilters = {
   search: "",
@@ -16,11 +9,6 @@ export const defaultFilters: TransactionFilters = {
   status: "all",
   method: "all",
 };
-
-// ----- Options shown in the controls -----
-
-export const PAYMENT_STATUSES: PaymentStatus[] = ["Paid", "Failed", "Processing", "Refunded", "Disputed"];
-const CARD_BRANDS: CardBrand[] = ["Visa", "Mastercard", "JCB"];
 
 export const rangeOptions: FilterOption<RangeFilter>[] = [
   { value: "7d", label: "Last 7 days" },
@@ -37,20 +25,41 @@ export const rangePhrase: Record<RangeFilter, string> = {
   all: "in total",
 };
 
-export const statusOptions: FilterOption<TransactionFilters["status"]>[] = [
-  { value: "all", label: "Status: All" },
-  ...PAYMENT_STATUSES.map((s) => ({ value: s, label: s })),
-];
+/** "<allLabel>" plus every different value found in the data, A–Z. Empty values become "Not recorded". */
+function optionsFrom(values: string[], allLabel: string): FilterOption<string>[] {
+  const unique = [...new Set(values)].sort((a, b) => {
+    if (!a) return 1;
+    if (!b) return -1;
+    return a.localeCompare(b);
+  });
+  return [
+    { value: "all", label: allLabel },
+    ...unique.map((v) => ({ value: v, label: v || "Not recorded" })),
+  ];
+}
 
-export const methodOptions: FilterOption<TransactionFilters["method"]>[] = [
-  { value: "all", label: "Method: All" },
-  ...CARD_BRANDS.map((b) => ({ value: b, label: b })),
-];
-
-/** "Club: All" plus every club found in the data, A–Z. */
 export function clubOptions(rows: Transaction[]): FilterOption<string>[] {
-  const clubs = [...new Set(rows.map((t) => t.club).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  return [{ value: "all", label: "Club: All" }, ...clubs.map((c) => ({ value: c, label: c }))];
+  return optionsFrom(
+    rows.map((t) => t.club).filter(Boolean),
+    "Club: All",
+  );
+}
+
+/** Status labels found in the data (the most common first). */
+export function statusOptions(rows: Transaction[]): FilterOption<string>[] {
+  const counts = new Map<string, number>();
+  for (const r of rows) counts.set(r.status, (counts.get(r.status) ?? 0) + 1);
+  const statuses = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([status]) => status);
+  return [{ value: "all", label: "Status: All" }, ...statuses.map((s) => ({ value: s, label: s }))];
+}
+
+export function methodOptions(rows: Transaction[]): FilterOption<string>[] {
+  return optionsFrom(
+    rows.map((t) => t.method),
+    "Method: All",
+  );
 }
 
 // ----- The filter functions -----
@@ -70,11 +79,14 @@ export function filterTransactions(rows: Transaction[], filters: TransactionFilt
   return rows.filter((t) => {
     const date = t.paidAt.slice(0, 10);
     return (
-      (!query || [t.id, t.subscriptionId, t.memberName, t.gatewayRef].some((v) => v.toLowerCase().includes(query))) &&
+      (!query ||
+        [t.id, t.subscriptionId, t.memberName, t.gatewayRef, t.packageTitle, t.gymmasterId].some((v) =>
+          v.toLowerCase().includes(query),
+        )) &&
       (from === null || (date >= from && date <= today)) &&
       (filters.club === "all" || t.club === filters.club) &&
       (filters.status === "all" || t.status === filters.status) &&
-      (filters.method === "all" || t.cardBrand === filters.method)
+      (filters.method === "all" || t.method === filters.method)
     );
   });
 }
@@ -89,18 +101,23 @@ export function isDefaultFilters(filters: TransactionFilters): boolean {
 
 /** Totals for the transactions that match the filters. */
 export function summarize(rows: Transaction[]): TransactionSummary {
-  const counts: Record<PaymentStatus, number> = { Paid: 0, Failed: 0, Processing: 0, Refunded: 0, Disputed: 0 };
+  const byStatus = new Map<string, number>();
   let collected = 0;
   let reconcilable = 0;
   let pendingSettlement = 0;
   let unmatched = 0;
 
   for (const t of rows) {
-    counts[t.status] += 1;
-    if (t.status === "Paid") collected += t.amount;
-    if (t.reconciliation !== "Not applicable") reconcilable += 1;
-    if (t.reconciliation === "Pending") pendingSettlement += 1;
-    if (t.reconciliation === "Unmatched") unmatched += 1;
+    byStatus.set(t.status, (byStatus.get(t.status) ?? 0) + 1);
+    if (t.status.trim().toLowerCase() === "paid") collected += t.amount;
+    if (t.reconciliation) {
+      reconcilable += 1;
+      const r = t.reconciliation.toLowerCase();
+      if (r === "pending") pendingSettlement += 1;
+      if (r === "unmatched") unmatched += 1;
+    }
   }
+
+  const counts = [...byStatus.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return { collected, counts, reconcilable, pendingSettlement, unmatched };
 }

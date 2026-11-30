@@ -1,15 +1,22 @@
+import { unstable_rethrow } from "next/navigation";
+import { ApiErrorCard } from "@/components/ui/ApiErrorCard";
+import { todayInJakarta } from "@/lib/today";
 import { fetchTransactions } from "../api";
-import { DUMMY_TODAY } from "../data";
+import type { Transaction } from "../types";
 import { TransactionsView } from "./TransactionsView";
 
 /**
- * Server component: loads the transactions, then hands them to the interactive table.
- * Wrap it in <Suspense> (see the page).
- *
- * When the API is connected: catch errors here and show an error card, and pass today's date in Jakarta
- * time instead of DUMMY_TODAY — SubscriptionsData shows both.
+ * Server component: loads the payments from the API on every request,
+ * then hands them to the interactive table. Wrap it in <Suspense> (see the page).
  */
 export async function TransactionsData() {
-  const rows = await fetchTransactions();
-  return <TransactionsView rows={rows} today={DUMMY_TODAY} />;
+  let rows: Transaction[];
+  try {
+    rows = await fetchTransactions();
+  } catch (error) {
+    unstable_rethrow(error); // let Next.js handle its own internal signals
+    return <ApiErrorCard title="Couldn’t load transactions" error={error} />;
+  }
+
+  return <TransactionsView rows={rows} today={todayInJakarta()} />;
 }

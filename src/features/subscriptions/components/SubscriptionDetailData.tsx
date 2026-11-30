@@ -1,7 +1,7 @@
 import { notFound, unstable_rethrow } from "next/navigation";
+import { ApiErrorCard } from "@/components/ui/ApiErrorCard";
 import { fetchSubscriptionDetail } from "../api";
 import type { SubscriptionDetail } from "../types";
-import { ApiErrorCard } from "./ApiErrorCard";
 import { SubscriptionDetailView } from "./SubscriptionDetailView";
 
 /**

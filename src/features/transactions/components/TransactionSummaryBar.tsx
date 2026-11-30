@@ -1,14 +1,8 @@
 import { formatRupiah } from "@/features/dashboard/format";
-import { PAYMENT_STATUSES } from "../filters";
 import type { TransactionSummary } from "../types";
 
 /** One-line totals for the transactions that match the filters. */
 export function TransactionSummaryBar({ summary, phrase }: { summary: TransactionSummary; phrase: string }) {
-  // Only statuses that actually occur, e.g. "62 paid · 14 failed".
-  const counts = PAYMENT_STATUSES.filter((s) => summary.counts[s] > 0).map(
-    (s) => `${summary.counts[s]} ${s.toLowerCase()}`,
-  );
-
   const reconciliation = [
     summary.pendingSettlement > 0 ? `${summary.pendingSettlement} pending settlement` : "",
     summary.unmatched > 0 ? `${summary.unmatched} unmatched` : "",
@@ -19,9 +13,9 @@ export function TransactionSummaryBar({ summary, phrase }: { summary: Transactio
       <span>
         <strong className="tabular-nums">{formatRupiah(summary.collected)}</strong> collected {phrase}
       </span>
-      {counts.map((text) => (
-        <span key={text} className="tabular-nums">
-          {text}
+      {summary.counts.map(([status, count]) => (
+        <span key={status} className="tabular-nums">
+          {count} {status.toLowerCase()}
         </span>
       ))}
       {summary.reconcilable > 0 && (

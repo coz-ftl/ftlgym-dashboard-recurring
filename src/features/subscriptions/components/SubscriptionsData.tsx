@@ -1,13 +1,9 @@
 import { unstable_rethrow } from "next/navigation";
+import { ApiErrorCard } from "@/components/ui/ApiErrorCard";
+import { todayInJakarta } from "@/lib/today";
 import { fetchSubscriptions } from "../api";
 import type { SubscriptionRow } from "../types";
-import { ApiErrorCard } from "./ApiErrorCard";
 import { SubscriptionsView } from "./SubscriptionsView";
-
-/** Today's date in Jakarta time, as YYYY-MM-DD. */
-function todayInJakarta(): string {
-  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
-}
 
 /**
  * Server component: loads the subscriptions from the API on every request,

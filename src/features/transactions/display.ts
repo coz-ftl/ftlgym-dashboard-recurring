@@ -1,30 +1,39 @@
 import type { PillTone } from "@/components/ui/StatusPill";
-import type { EventTone, PaymentStatus, ReconciliationStatus, Transaction } from "./types";
+import { formatMonth } from "@/features/dashboard/format";
+import type { Transaction } from "./types";
 
-export const paymentTone: Record<PaymentStatus, PillTone> = {
-  Paid: "success",
-  Failed: "danger",
-  Processing: "info",
-  Refunded: "neutral",
-  Disputed: "danger",
-};
+/**
+ * The API sends status as free text ("Paid", "Failed", ...),
+ * so the color is picked from the wording. Unknown words fall back to grey.
+ */
+export function paymentTone(status: string): PillTone {
+  const s = status.trim().toLowerCase();
+  if (s === "paid" || s === "recovered" || s === "succeeded" || s === "success") return "success";
+  if (/process|pending|schedul/.test(s)) return "info";
+  if (/fail|dispute|declin|error/.test(s)) return "danger";
+  if (s === "refunded" || s === "cancelled" || s === "canceled") return "neutral";
+  return "neutral";
+}
 
-export const reconciliationTone: Record<ReconciliationStatus, PillTone> = {
-  Matched: "success",
-  Pending: "warning",
-  Unmatched: "warning",
-  "Not applicable": "neutral",
-};
+export function reconciliationTone(status: string): PillTone {
+  const s = status.trim().toLowerCase();
+  if (s === "matched") return "success";
+  if (s === "pending") return "warning";
+  if (s === "unmatched") return "warning";
+  return "neutral"; // e.g. "Not applicable" or empty
+}
 
-/** Dot color of an event in the detail panel. */
-export const eventDot: Record<EventTone, string> = {
-  success: "bg-success",
-  danger: "bg-danger",
-  warning: "bg-warning",
-  info: "bg-info",
-};
+/** Method text for the table and CSV; "—" when the API did not send one. */
+export function methodLabel(t: Pick<Transaction, "method">): string {
+  return t.method || "—";
+}
 
-/** "Visa •••• 2208" */
-export function methodLabel(t: Pick<Transaction, "cardBrand" | "cardLast4">): string {
-  return `${t.cardBrand} •••• ${t.cardLast4}`;
+/** "First attempt" or "Attempt 2". */
+export function attemptLabel(attempt: number): string {
+  return attempt <= 1 ? "First attempt" : `Attempt ${attempt}`;
+}
+
+/** "2026-11-10" -> "Nov 2026". */
+export function periodLabel(cycleDate: string): string {
+  return cycleDate ? `${formatMonth(cycleDate)} ${cycleDate.slice(0, 4)}` : "—";
 }

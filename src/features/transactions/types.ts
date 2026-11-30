@@ -1,46 +1,65 @@
-// Shapes used by the Transactions page. When the real API is ready, map its response to `Transaction`
-// (see ./api.ts) and nothing else on the page has to change.
+// ----- What the API sends -----
 
-/** Outcome of one payment attempt. */
-export type PaymentStatus = "Paid" | "Failed" | "Processing" | "Refunded" | "Disputed";
-
-/** Whether the payment was matched against the bank's settlement file. */
-export type ReconciliationStatus = "Matched" | "Pending" | "Unmatched" | "Not applicable";
-
-export type CardBrand = "Visa" | "Mastercard" | "JCB";
-
-export type EventTone = "success" | "danger" | "warning" | "info";
-
-/** One line of the "Gateway & system events" list. */
-export type TransactionEvent = {
-  title: string;
-  /** "2027-05-25 02:07:14", or null when there is no time yet. */
-  at: string | null;
-  tone: EventTone;
+/** One record of GET /membership/v1/recurring/payments (only the fields this page reads). */
+export type PaymentApi = {
+  transaction_id: string;
+  subscription_id: string;
+  cycle_id: number | null;
+  cycle_date: string | null; // "2026-11-10"
+  attempt: number; // which payment attempt of the cycle: 1, 2, ...
+  member: string;
+  member_id_gymmaster: number | string | null;
+  club_id: number | null;
+  club: string;
+  package: string;
+  amount: number; // Rupiah
+  payment_date: string; // "2026-11-24 18:25:46"
+  method: string | null;
+  method_label: string | null;
+  status: string; // "Paid", ...
+  failure_reason: string | null;
+  gateway_ref: string | null;
+  reconciliation: string | null; // "Matched", ...
 };
 
-/** One payment attempt, retry or refund (a single row of the table). */
+export type PaymentsResponse = {
+  status: boolean;
+  message: string;
+  data: PaymentApi[];
+  meta?: {
+    total?: number | null;
+    offset?: number | null;
+    limit?: number | null;
+  } | null;
+};
+
+// ----- What the page uses -----
+
+/** One payment attempt (a single row of the table). */
 export type Transaction = {
   id: string;
   subscriptionId: string;
   memberName: string;
+  gymmasterId: string;
   club: string;
+  packageTitle: string;
   /** Rupiah. */
   amount: number;
-  /** "2027-05-25 02:07:14" (Jakarta time). */
+  /** "2026-11-24 18:25:46" */
   paidAt: string;
-  cardBrand: CardBrand;
-  cardLast4: string;
-  status: PaymentStatus;
+  /** Payment method text, e.g. "Visa •••• 2208". Empty when the API does not say. */
+  method: string;
+  /** Status text from the API, e.g. "Paid". */
+  status: string;
   gatewayRef: string;
-  reconciliation: ReconciliationStatus;
-  /** What kind of attempt this is, e.g. "AutoPay charge", "Automatic retry 2 of 5", "Refund". */
-  kind: string;
-  /** What the payment covers, e.g. "June 2027". */
-  period: string;
-  events: TransactionEvent[];
-  /** Extra explanation shown in an amber box. Empty when there is nothing to add. */
-  note: string;
+  /** Whether the payment matches the bank's settlement file, e.g. "Matched". Empty when unknown. */
+  reconciliation: string;
+  /** Payment attempt number within its billing cycle. */
+  attempt: number;
+  /** The billing cycle this payment belongs to (YYYY-MM-DD). */
+  cycleDate: string;
+  /** Why the payment failed. Empty when it did not fail. */
+  failureReason: string;
 };
 
 // ----- Filters -----
@@ -51,15 +70,16 @@ export type TransactionFilters = {
   search: string;
   range: RangeFilter;
   club: string; // "all" or a club name
-  status: "all" | PaymentStatus;
-  method: "all" | CardBrand;
+  status: string; // "all" or a status text from the data
+  method: string; // "all" or a method text from the data
 };
 
 export type TransactionSummary = {
   /** Total of the Paid transactions, in Rupiah. */
   collected: number;
-  counts: Record<PaymentStatus, number>;
-  /** Transactions that go through reconciliation (everything except failed attempts). */
+  /** Number of transactions per status, the most common first. */
+  counts: [status: string, count: number][];
+  /** Transactions that go through reconciliation (the ones that have a reconciliation status). */
   reconcilable: number;
   /** Transactions still waiting for the bank's settlement file. */
   pendingSettlement: number;

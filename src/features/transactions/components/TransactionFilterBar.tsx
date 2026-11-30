@@ -3,12 +3,14 @@
 import { FilterSelect, type FilterOption } from "@/components/ui/FilterSelect";
 import { ExportButton } from "@/features/dashboard/components/ExportButton";
 import type { TransactionExport } from "@/features/dashboard/export";
-import { isDefaultFilters, methodOptions, rangeOptions, statusOptions } from "../filters";
+import { isDefaultFilters, rangeOptions } from "../filters";
 import type { TransactionFilters } from "../types";
 
 type Props = {
   filters: TransactionFilters;
   clubOptions: FilterOption<string>[];
+  statusOptions: FilterOption<string>[];
+  methodOptions: FilterOption<string>[];
   shown: number;
   total: number;
   /** Builds the CSV for the current filters (called only when Export is clicked). */
@@ -17,7 +19,17 @@ type Props = {
   onReset: () => void;
 };
 
-export function TransactionFilterBar({ filters, clubOptions, shown, total, buildExport, onChange, onReset }: Props) {
+export function TransactionFilterBar({
+  filters,
+  clubOptions,
+  statusOptions,
+  methodOptions,
+  shown,
+  total,
+  buildExport,
+  onChange,
+  onReset,
+}: Props) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <input
