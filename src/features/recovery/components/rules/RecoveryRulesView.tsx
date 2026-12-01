@@ -210,91 +210,6 @@ export function RecoveryRulesView() {
       options: RETRY_TIME_OPTIONS,
       onChange: (retryTime) => patch({ retryTime }),
     }),
-    toggleRow({
-      id: "tryBackupCard",
-      label: "Try backup card",
-      description: "If the member saved one, use it from retry 2.",
-      value: draft.tryBackupCard,
-      onChange: (tryBackupCard) => patch({ tryBackupCard }),
-    }),
-    toggleRow({
-      id: "stopOnHardDecline",
-      label: "Stop retries on hard declines",
-      description: "Lost, stolen or closed card: ask the member for a new card instead.",
-      value: draft.stopOnHardDecline,
-      onChange: (stopOnHardDecline) => patch({ stopOnHardDecline }),
-    }),
-  ];
-
-  const suspensionRows: RuleRow[] = [
-    toggleRow({
-      id: "autoSuspend",
-      label: "Enable auto suspend",
-      description: "Suspend when the grace period ends unpaid.",
-      value: draft.autoSuspend,
-      lock: "Director approval",
-      onChange: (autoSuspend) => patch({ autoSuspend }),
-    }),
-    selectRow({
-      id: "suspendAfter",
-      label: "Suspend after",
-      description: "Grace deadline in the billing timezone.",
-      value: String(draft.graceEndDay),
-      options: GRACE_DAY_OPTIONS.map((o) => ({
-        value: o.value,
-        label: `${o.value}${Number(o.value) === 1 ? "st" : Number(o.value) === 2 ? "nd" : Number(o.value) === 3 ? "rd" : "th"} of the month, 23:59 WIB`,
-      })),
-      onChange: (value) => patch({ graceEndDay: Number(value) }),
-    }),
-    selectRow({
-      id: "whileSuspended",
-      label: "While suspended",
-      description: "Member can still log in, see the balance, update the card and pay.",
-      value: draft.whileSuspended,
-      options: SUSPENDED_OPTIONS,
-      onChange: (whileSuspended) => patch({ whileSuspended }),
-    }),
-    selectRow({
-      id: "finalCutoffDays",
-      label: "Final cut-off",
-      description: "After this the subscription ends; the member rejoins as Former.",
-      value: String(draft.finalCutoffDays),
-      options: CUTOFF_OPTIONS,
-      onChange: (value) => patch({ finalCutoffDays: Number(value) }),
-    }),
-  ];
-
-  const reactivationRows: RuleRow[] = [
-    toggleRow({
-      id: "autoReactivate",
-      label: "Auto reactivate after payment",
-      description: "Restore access as soon as the outstanding amount is paid.",
-      value: draft.autoReactivate,
-      onChange: (autoReactivate) => patch({ autoReactivate }),
-    }),
-    toggleRow({
-      id: "requireSettlement",
-      label: "Require outstanding settlement",
-      description: "The full outstanding amount must be paid to reactivate.",
-      value: draft.requireSettlement,
-      onChange: (requireSettlement) => patch({ requireSettlement }),
-    }),
-    toggleRow({
-      id: "resumeBillingSchedule",
-      label: "Resume original billing schedule",
-      description: "Billing stays on the 25th run.",
-      value: draft.resumeBillingSchedule,
-      tag: "A5",
-      onChange: (resumeBillingSchedule) => patch({ resumeBillingSchedule }),
-    }),
-    toggleRow({
-      id: "keepPriceProtection",
-      label: "Keep price protection on recovery",
-      description: "Configured in Price Protection.",
-      value: draft.keepPriceProtection,
-      tag: "A4",
-      onChange: (keepPriceProtection) => patch({ keepPriceProtection }),
-    }),
   ];
 
   return (
@@ -345,17 +260,6 @@ export function RecoveryRulesView() {
           title="Automatic Retry"
           description="Retries use the saved card; duplicate-charge protection applies."
           rows={retryRows}
-        />
-        <RuleSection
-          title="Suspension"
-          description="When access is paused for unpaid members."
-          rows={suspensionRows}
-        />
-        <RuleSection
-          title="Reactivation"
-          description="Returning a suspended member to Active."
-          tag="A5 · Needs business approval"
-          rows={reactivationRows}
         />
       </div>
 
