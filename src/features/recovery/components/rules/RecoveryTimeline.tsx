@@ -24,7 +24,25 @@ export function RecoveryTimeline({
   autoSuspend: boolean;
 }) {
 
-  // console.log({ nodes, graceEndDay, autoSuspend });
+  // console.log({ nodes, graceEndDay });
+
+  function subtractOneDay(dateString : string): string {
+  const [day, month] = dateString.split(" ");
+
+  const months = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+  ];
+
+  const monthIndex = months.indexOf(month);
+
+  // Use a fixed year for date calculation
+  const date = new Date(2026, monthIndex, Number(day));
+
+  date.setDate(date.getDate() - 1);
+
+  return `${date.getDate()} ${months[date.getMonth()]}`;
+}
 
   return (
     <section
@@ -35,8 +53,8 @@ export function RecoveryTimeline({
         <div className="flex flex-col gap-0.5">
           <h2 className="m-0 text-base leading-6 font-bold">Recovery timeline</h2>
           <p className="m-0 text-[13px] leading-5 text-slate">
-            Example: the May payment fails on the 25 Apr run. April is already paid, so access is
-            unaffected; grace runs from the due date (1 May) to {graceEndDay} May.
+            Example: the January payment fails on the 1 January run. December is already paid, so access is
+            unaffected; grace runs from the due date (1 January) to {graceEndDay} January.
           </p>
         </div>
         <span className="inline-flex h-6 items-center rounded-md border border-dashed border-slate bg-white px-2 text-[11px] font-bold text-heading">
@@ -74,10 +92,10 @@ export function RecoveryTimeline({
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <StatusPill label={`Subscription: Active through ${graceEndDay} May`} tone="success" />
+        <StatusPill label={`Subscription: Active through ${subtractOneDay(nodes[nodes.length - 1].date)} `} tone="success" />
         <StatusPill label="Payment: Failed · Grace Period" tone="warning" />
         {autoSuspend && (
-          <StatusPill label={`${graceEndDay + 1} May: Suspended if unpaid`} tone="danger" />
+          <StatusPill label={`${nodes[nodes.length - 1].date}: Suspended if unpaid`} tone="danger" />
         )}
       </div>
     </section>

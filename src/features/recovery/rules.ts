@@ -184,30 +184,19 @@ export function buildExampleTimeline(
 
   const nodes: TimelineNode[] = [];
 
-  scheduleDates.forEach(({ day, label }, index) => {
+  scheduleDates.forEach(({ day, label, month }, index) => {
     if (index === 0) {
       nodes.push({
         day: "Billing run",
         date: label,
         title: "First attempt fails",
-        description: "May payment. April is paid, access unaffected.",
+        description: `${month} payment, access unaffected.`,
         tone: "warning",
       });
       return;
     }
 
-    if (day === 1) {
-      nodes.push({
-        day: "Due date",
-        date: label,
-        title: `Retry ${index} · grace starts`,
-        description: "Still unpaid on the 1st.",
-        tone: "warning",
-      });
-      return;
-    }
-
-    if (day === rules.graceEndDay) {
+    if (day === scheduleDates[scheduleDates.length - 1].day) {
       nodes.push({
         day: "Grace",
         date: label,
