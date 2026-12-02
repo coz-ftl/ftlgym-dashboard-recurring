@@ -36,6 +36,7 @@ export function SubscriptionsTable({ rows }: { rows: SubscriptionRow[] }) {
               <td className={`${td} max-w-[280px]`}>
                 <Link
                   href={`/subscriptions/${row.id}`}
+                  prefetch={false}
                   className="text-sm font-bold text-ink no-underline hover:underline"
                 >
                   {row.memberName || "—"}
@@ -70,6 +71,7 @@ export function SubscriptionsTable({ rows }: { rows: SubscriptionRow[] }) {
               <td className={td}>
                 <Link
                   href={`/subscriptions/${row.id}`}
+                  prefetch={false}
                   aria-label={`View subscription of ${row.memberName}`}
                   className="px-1 py-2 text-[13px] font-semibold text-blue-600 hover:underline"
                 >

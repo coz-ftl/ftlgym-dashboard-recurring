@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { Fragment, Suspense } from "react";
 import { MenuIcon, SearchIcon } from "@/components/icons";
 import { matchPath, subscriptionDetail } from "@/config/navigation";
+import { RefreshDataButton } from "./RefreshDataButton";
 
 type Crumb = { label: string; current?: boolean };
 
@@ -79,6 +80,8 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
           <option>Jakarta clubs</option>
           <option>Bali clubs</option>
         </select>
+
+        <RefreshDataButton />
 
         <div className="flex items-center gap-2 pl-1">
           <span

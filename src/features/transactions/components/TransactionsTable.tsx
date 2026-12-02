@@ -51,6 +51,7 @@ export function TransactionsTable({ rows, selectedId, onSelect }: Props) {
                 <td className={`${td} whitespace-nowrap`}>
                   <Link
                     href={`/subscriptions/${t.subscriptionId}`}
+                    prefetch={false}
                     className="text-slate tabular-nums no-underline hover:text-blue-600 hover:underline"
                   >
                     {t.subscriptionId}

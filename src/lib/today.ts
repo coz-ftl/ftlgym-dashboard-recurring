@@ -1,8 +1,11 @@
+import { connection } from "next/server";
+
 /**
  * Today's date in Jakarta time, as YYYY-MM-DD.
- * Next.js only lets a server component read the clock after it has waited for uncached data
- * (such as an API call), so call this after the `await`.
+ * The page data is cached, so Next.js would otherwise freeze the clock at build time.
+ * Waiting for the real request first makes sure the date is read per request.
  */
-export function todayInJakarta(): string {
+export async function todayInJakarta(): Promise<string> {
+  await connection();
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
 }
