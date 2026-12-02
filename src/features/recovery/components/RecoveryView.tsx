@@ -35,14 +35,10 @@ export function RecoveryView({ rows, today }: Props) {
   const [toast, setToast] = useState("");
 
   const totalRetries = retriesTotal(rules);
-  // Keep row retry totals aligned with the current rules (dummy rows were built from the defaults).
-  const syncedRows = useMemo(
-    () => rows.map((row) => ({ ...row, retriesTotal: totalRetries })),
-    [rows, totalRetries],
-  );
-  const tabs = useMemo(() => buildStageTabs(syncedRows, today), [syncedRows, today]);
-  const filtered = useMemo(() => filterByStage(syncedRows, stage), [syncedRows, stage]);
-  const graceCount = useMemo(() => filterByStage(syncedRows, "grace").length, [syncedRows]);
+  // Retry counts come from the API; only the summary strip uses local Recovery Rules.
+  const tabs = useMemo(() => buildStageTabs(rows), [rows]);
+  const filtered = useMemo(() => filterByStage(rows, stage), [rows, stage]);
+  const graceCount = useMemo(() => filterByStage(rows, "grace").length, [rows]);
 
   const sampleGraceEnd = graceDeadlineForMonth(today.slice(0, 7), rules);
 
@@ -57,8 +53,7 @@ export function RecoveryView({ rows, today }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="m-0 max-w-[720px] text-[13px] leading-5 text-slate">
           Per recovery rules: grace {graceDurationLabel(rules)} · suspend after {suspendAfterLabel(rules)} ·
-          retries {retryScheduleLabel(rules)} ({totalRetries} automatic). Sample day{" "}
-          {formatShortDate(today)} — grace ends {formatShortDate(sampleGraceEnd)}.
+          retries {retryScheduleLabel(rules)}.
         </p>
         <div className="flex flex-wrap gap-2">
           <Link
@@ -88,15 +83,7 @@ export function RecoveryView({ rows, today }: Props) {
           onRemind={(row) => setToast(`Reminder sent to ${row.memberName}.`)}
           onReview={(row) => setToast(`Dispute case opened for Finance review · ${row.memberName}.`)}
         />
-        <div className="border-t border-line bg-field-bg px-4 py-3 text-xs leading-[18px] text-slate">
-          Manual retries respect the processing lock and are logged separately from the automatic
-          retries ({retryScheduleFooter(rules)}). Actions only show a confirmation for now — write
-          APIs are not connected yet. Change the schedule in{" "}
-          <Link href="/recovery-rules" className="font-semibold text-blue-600 hover:underline">
-            Recovery rules
-          </Link>
-          .
-        </div>
+        
       </section>
 
       <RecoveryToast message={toast} />

@@ -71,7 +71,6 @@ export const navGroups: NavGroup[] = [
         description: "Failed recurring payments by stage, using the current Recovery Rules.",
         href: "/recovery-queue",
         icon: "recovery",
-        badge: "8",
       },
       {
         id: "reports",

@@ -8,7 +8,7 @@ export function filterByStage(rows: RecoveryCase[], stage: StageFilter): Recover
 }
 
 /** Stage tabs with counts taken from the data. */
-export function buildStageTabs(rows: RecoveryCase[], today: string): StageTab[] {
+export function buildStageTabs(rows: RecoveryCase[]): StageTab[] {
   const count = (stage: StageFilter) => filterByStage(rows, stage).length;
   const graceEnds = rows.find((r) => r.stage === "grace" && r.graceEndsAt)?.graceEndsAt;
 
@@ -32,13 +32,18 @@ export function buildStageTabs(rows: RecoveryCase[], today: string): StageTab[] 
 }
 
 /**
- * Deadline shown in the table:
- * - grace: "7 Jun · 2 days"
- * - suspended (grace ended): "Ended 7 May"
- * - disputed: the case note
- * - recovered: "—"
+ * Deadline shown in the table. Prefer the API label when the backend already
+ * computed overdue / days-left wording.
  */
 export function deadlineLabel(row: RecoveryCase, today: string): { text: string; urgent: boolean } {
+  if (row.graceDeadlineLabel) {
+    const overdue = /overdue/i.test(row.graceDeadlineLabel) || (row.graceEndsAt != null && row.graceEndsAt < today);
+    return {
+      text: row.graceDeadlineLabel,
+      urgent: row.stage === "grace" && !overdue,
+    };
+  }
+
   if (row.stage === "disputed") {
     return { text: row.deadlineNote || "—", urgent: false };
   }
@@ -53,7 +58,6 @@ export function deadlineLabel(row: RecoveryCase, today: string): { text: string;
     return { text: `Ended ${formatShortDate(row.graceEndsAt)}`, urgent: false };
   }
 
-  // Calendar days from today to the deadline (5 Jun → 7 Jun = 2 days), matching the prototype.
   const from = new Date(`${today}T00:00:00Z`);
   const to = new Date(`${row.graceEndsAt}T00:00:00Z`);
   const daysLeft = Math.round((to.getTime() - from.getTime()) / 86_400_000);
@@ -68,6 +72,7 @@ export function deadlineLabel(row: RecoveryCase, today: string): { text: string;
 }
 
 export function retriesLabel(row: RecoveryCase): string {
+  if (row.retriesLabel) return row.retriesLabel;
   if (row.stage === "disputed" && row.retriesUsed === 0) return "—";
   return `${row.retriesUsed} of ${row.retriesTotal}`;
 }

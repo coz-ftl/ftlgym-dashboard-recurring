@@ -25,38 +25,53 @@ export function RecoveryTable({ rows, today, onRetry, onRemind, onReview }: Prop
         <caption className="sr-only">Recovery queue</caption>
         <thead className="bg-field-bg">
           <tr>
-            <th scope="col" className={th}>Member</th>
-            <th scope="col" className={`${th} text-right`}>Amount due</th>
-            <th scope="col" className={th}>Failure date</th>
-            <th scope="col" className={th}>Grace deadline</th>
-            <th scope="col" className={th}>Retries</th>
-            <th scope="col" className={th}>Status</th>
-            <th scope="col" className={th}>Actions</th>
+            <th scope="col" className={th}>
+              Member
+            </th>
+            <th scope="col" className={`${th} text-right`}>
+              Amount due
+            </th>
+            <th scope="col" className={th}>
+              Failure date
+            </th>
+            <th scope="col" className={th}>
+              Grace deadline
+            </th>
+            <th scope="col" className={th}>
+              Retries
+            </th>
+            <th scope="col" className={th}>
+              Status
+            </th>
+            <th scope="col" className={th}>
+              Actions
+            </th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => {
             const deadline = deadlineLabel(row, today);
-            const canRetry = row.stage === "grace" || row.stage === "suspended";
+            const subtitle =
+              row.memberSubtitle ||
+              [row.reason, row.club].filter(Boolean).join(" · ");
             return (
               <tr key={row.id} className="border-t border-line-soft">
                 <td className={`${td} max-w-[280px]`}>
                   <Link
                     href={`/subscriptions/${row.subscriptionId}`}
+                    prefetch={false}
                     className="text-sm font-bold text-ink no-underline hover:underline"
                   >
                     {row.memberName}
                   </Link>
-                  <div className="text-xs text-slate">
-                    {row.reason}
-                    {row.club ? ` · ${row.club}` : ""}
-                  </div>
+                  {subtitle ? <div className="text-xs text-slate">{subtitle}</div> : null}
                 </td>
                 <td className={`${td} text-right font-bold whitespace-nowrap tabular-nums`}>
-                  {row.amountDue > 0 ? formatRupiah(row.amountDue) : "—"}
+                  {row.amountDueLabel ||
+                    (row.amountDue > 0 ? formatRupiah(row.amountDue) : "—")}
                 </td>
                 <td className={`${td} whitespace-nowrap text-heading`}>
-                  {formatShortDate(row.failedAt)}
+                  {row.failedAtLabel || (row.failedAt ? formatShortDate(row.failedAt) : "—")}
                 </td>
                 <td
                   className={`${td} whitespace-nowrap ${
@@ -67,33 +82,39 @@ export function RecoveryTable({ rows, today, onRetry, onRemind, onReview }: Prop
                 </td>
                 <td className={`${td} tabular-nums text-heading`}>{retriesLabel(row)}</td>
                 <td className={td}>
-                  <StatusPill label={stageLabel(row.stage)} tone={stageTone(row.stage)} />
+                  <StatusPill
+                    label={stageLabel(row.stage, row.statusLabel)}
+                    tone={stageTone(row.stage, row.statusLabel)}
+                  />
                 </td>
                 <td className={td}>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Link
-                      href={`/subscriptions/${row.subscriptionId}`}
-                      className="px-1 py-1.5 text-[13px] font-semibold text-blue-600 hover:underline"
-                    >
-                      View
-                    </Link>
-                    {canRetry && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => onRetry(row)}
-                          className="h-8 rounded-lg border border-field-border bg-white px-2.5 text-[13px] font-semibold text-heading hover:bg-field-bg"
-                        >
-                          Retry
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onRemind(row)}
-                          className="h-8 rounded-lg border border-field-border bg-white px-2.5 text-[13px] font-semibold text-heading hover:bg-field-bg"
-                        >
-                          Remind
-                        </button>
-                      </>
+                    {row.actions.view && (
+                      <Link
+                        href={`/subscriptions/${row.subscriptionId}`}
+                        prefetch={false}
+                        className="px-1 py-1.5 text-[13px] font-semibold text-blue-600 hover:underline"
+                      >
+                        View
+                      </Link>
+                    )}
+                    {row.actions.retry && (
+                      <button
+                        type="button"
+                        onClick={() => onRetry(row)}
+                        className="h-8 rounded-lg border border-field-border bg-white px-2.5 text-[13px] font-semibold text-heading hover:bg-field-bg"
+                      >
+                        Retry
+                      </button>
+                    )}
+                    {row.actions.remind && (
+                      <button
+                        type="button"
+                        onClick={() => onRemind(row)}
+                        className="h-8 rounded-lg border border-field-border bg-white px-2.5 text-[13px] font-semibold text-heading hover:bg-field-bg"
+                      >
+                        Remind
+                      </button>
                     )}
                     {row.stage === "disputed" && (
                       <button
