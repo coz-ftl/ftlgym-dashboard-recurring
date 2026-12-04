@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Suspense } from "react";
 import { NavIconSvg } from "@/components/icons";
 import { matchPath, navGroups } from "@/config/navigation";
+import { NavPendingReporter } from "./TopProgressBar";
 
 type PanelProps = {
   activeId: string | null;
@@ -61,6 +62,7 @@ function SidebarPanel({ activeId, open, onNavigate }: PanelProps) {
                 >
                   <NavIconSvg name={item.icon} />
                   <span>{item.label}</span>
+                  <NavPendingReporter />
                   {item.badge ? (
                     <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-gold-400 px-1.5 text-[11px] font-bold text-navy-900">
                       {item.badge}

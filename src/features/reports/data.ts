@@ -1,11 +1,16 @@
+import type { DateRange } from "@/features/dashboard/types";
 import type { ClubPerformanceRow, ReportBar, ReportDefinition } from "./types";
 
 /** Snapshot end date shown in the page description (matches the HTML prototype). */
 export const REPORTS_SAMPLE_AS_OF = "24 May 2027";
 
-export const REPORT_PERIOD_LABEL = "Dec 2026 – May 2027";
-
 const MONTHS = ["Dec", "Jan", "Feb", "Mar", "Apr", "May"];
+
+/** The months of the monthly sample series ("YYYY-MM"), in the same order as each report's `labels`. */
+export const SAMPLE_MONTHS = ["2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05"];
+
+/** Reports that are a single May snapshot (not monthly), so the date range does not change them. */
+const SNAPSHOT_REPORT_IDS = new Set(["membership-type", "club"]);
 
 /**
  * Dummy report catalogue from the B14-Reports prototype.
@@ -174,6 +179,24 @@ export function buildReportBars(report: ReportDefinition): ReportBar[] {
     display: formatReportValue(value, report.suffix),
     height: `${Math.max(6, Math.round((value / max) * 170))}px`,
   }));
+}
+
+/**
+ * Keeps only the months inside the date range (whole months, as on the dashboard).
+ * Snapshot reports are returned with a note instead, because the range does not apply to them.
+ */
+export function filterReportByRange(report: ReportDefinition, range: DateRange): ReportDefinition {
+  if (SNAPSHOT_REPORT_IDS.has(report.id)) {
+    return { ...report, note: "May 2027 snapshot. The date range does not change this report." };
+  }
+  const from = range.from.slice(0, 7);
+  const to = range.to.slice(0, 7);
+  const keep = SAMPLE_MONTHS.flatMap((month, index) => (month >= from && month <= to ? [index] : []));
+  return {
+    ...report,
+    labels: keep.map((index) => report.labels[index] ?? ""),
+    values: keep.map((index) => report.values[index] ?? 0),
+  };
 }
 
 export function getReport(id: string): ReportDefinition {

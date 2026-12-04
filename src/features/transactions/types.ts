@@ -1,3 +1,5 @@
+import type { DateRange } from "@/features/dashboard/types";
+
 // ----- What the API sends -----
 
 /** One record of GET /membership/v1/recurring/payments (only the fields this page reads). */
@@ -9,6 +11,7 @@ export type PaymentApi = {
   attempt: number; // which payment attempt of the cycle: 1, 2, ...
   member: string;
   member_id_gymmaster: number | string | null;
+  user_name: string;
   club_id: number | null;
   club: string;
   package: string;
@@ -40,6 +43,7 @@ export type Transaction = {
   id: string;
   subscriptionId: string;
   memberName: string;
+  userName: string;
   gymmasterId: string;
   club: string;
   packageTitle: string;
@@ -64,14 +68,12 @@ export type Transaction = {
 
 // ----- Filters -----
 
-export type RangeFilter = "7d" | "30d" | "90d" | "all";
-
 export type TransactionFilters = {
   search: string;
-  range: RangeFilter;
+  /** Same date range as the dashboard: first and last day, picked as whole months. */
+  range: DateRange;
   club: string; // "all" or a club name
   status: string; // "all" or a status text from the data
-  method: string; // "all" or a method text from the data
 };
 
 export type TransactionSummary = {

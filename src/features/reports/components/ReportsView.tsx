@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { FilterSelect } from "@/components/ui/FilterSelect";
+import { MonthRangePicker, type MonthRange } from "@/components/ui/MonthRangePicker";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { liveDefaults, monthEnd, monthPresets, monthStart } from "@/features/dashboard/filters";
+import type { DateRange } from "@/features/dashboard/types";
 import {
   buildReportBars,
   clubPerformance,
   DEFAULT_REPORT_ID,
+  filterReportByRange,
   getReport,
-  REPORT_PERIOD_LABEL,
   REPORTS_SAMPLE_AS_OF,
   reports,
 } from "../data";
@@ -16,16 +18,29 @@ import { ClubPerformanceTable } from "./ClubPerformanceTable";
 import { ReportChart } from "./ReportChart";
 import { ReportNav } from "./ReportNav";
 
+type Props = {
+  /** Today's date in Jakarta (YYYY-MM-DD). The date range starts on this month, like the dashboard. */
+  today: string;
+};
+
 /**
- * Reports & Analytics — dummy catalogue + club table from the B14 prototype.
+ * Reports & Analytics — sample data from the B14 prototype.
+ * The date range uses the same picker and presets as the dashboard.
  * Schedule / export actions only show a toast until real report APIs exist.
  */
-export function ReportsView() {
+export function ReportsView({ today }: Props) {
+  // Same default as the dashboard: the current month.
+  const defaultRange = useMemo(() => liveDefaults(today).range, [today]);
+  const [range, setRange] = useState<DateRange>(defaultRange);
   const [selectedId, setSelectedId] = useState(DEFAULT_REPORT_ID);
   const [toast, setToast] = useState("");
 
-  const report = useMemo(() => getReport(selectedId), [selectedId]);
+  const report = useMemo(() => filterReportByRange(getReport(selectedId), range), [selectedId, range]);
   const bars = useMemo(() => buildReportBars(report), [report]);
+
+  // Same months and quick ranges as the dashboard's date picker.
+  const months: MonthRange = { from: range.from.slice(0, 7), to: range.to.slice(0, 7) };
+  const presets = monthPresets(today).map(({ label, from, to }) => ({ label, range: { from, to } }));
 
   useEffect(() => {
     if (!toast) return;
@@ -41,11 +56,11 @@ export function ReportsView() {
           description={`AutoPay performance by month, membership type and club. Sample data to ${REPORTS_SAMPLE_AS_OF}.`}
         />
         <div className="flex flex-wrap gap-2">
-          <FilterSelect
-            label="Period"
-            value="dec-may-2027"
-            options={[{ value: "dec-may-2027", label: REPORT_PERIOD_LABEL }]}
-            onChange={() => undefined}
+          <MonthRangePicker
+            label="Date range"
+            value={months}
+            onChange={(next: MonthRange) => setRange({ from: monthStart(next.from), to: monthEnd(next.to) })}
+            presets={presets}
           />
           <button
             type="button"

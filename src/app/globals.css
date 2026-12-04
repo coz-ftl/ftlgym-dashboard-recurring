@@ -64,3 +64,13 @@
     transition: none !important;
   }
 }
+
+/* Thin top bar shown while API data loads (see components/layout/DataLoadingBar.tsx). */
+@keyframes ftl-loading-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}

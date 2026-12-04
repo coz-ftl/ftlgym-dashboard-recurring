@@ -3,7 +3,7 @@ import { StatusPill } from "@/components/ui/StatusPill";
 import { formatDate, formatDateTime, formatRupiah } from "@/features/dashboard/format";
 import { statusTone } from "../status";
 import { buildTimeline } from "../timeline";
-import type { SubscriptionDetail } from "../types";
+import type { SubscriptionCycle, SubscriptionDetail } from "../types";
 import { ActivityTimeline } from "./ActivityTimeline";
 import { InfoCard, type InfoRow } from "./InfoCard";
 
@@ -33,16 +33,27 @@ function buildNotice(d: SubscriptionDetail): { tone: "warning" | "neutral"; head
   return null;
 }
 
-export function SubscriptionDetailView({ detail: d }: { detail: SubscriptionDetail }) {
+type DetailViewProps = {
+  detail: SubscriptionDetail;
+  /** Billing cycles for the activity timeline (empty when they could not be loaded). */
+  cycles: SubscriptionCycle[];
+  /** Set when the cycles could not be loaded. */
+  cyclesError?: string;
+};
+
+export function SubscriptionDetailView({ detail: d, cycles, cyclesError }: DetailViewProps) {
   const notice = buildNotice(d);
 
+  console.log("detail", d);
+
   const memberRows: InfoRow[] = [
-    { label: "Member ID", value: d.memberId },
+    { label: "Horizon ID", value: d.memberId },
     { label: "GymMaster ID", value: d.gymmasterId },
     { label: "Name", value: d.memberName },
     { label: "Phone", value: d.phone },
     { label: "Home club", value: d.clubName },
     { label: "Club ID", value: d.clubId },
+    { label: "MC Name", value: d.createdBy },
   ];
 
   const subscriptionRows: InfoRow[] = [
@@ -57,23 +68,7 @@ export function SubscriptionDetailView({ detail: d }: { detail: SubscriptionDeta
     { label: "AutoPay status", value: d.status },
   ];
 
-  const retryRows: InfoRow[] = [
-    { label: "Retries used", value: `${d.usedRetries} of ${d.retries.length}` },
-    ...d.retries.map((value, i) => ({
-      label: `Retry ${i + 1}`,
-      value: value ? (/^\d{4}-\d{2}-\d{2}/.test(value) ? formatDateTime(value) : value) : "Not used",
-    })),
-  ];
-
-  const recordRows: InfoRow[] = [
-    { label: "Cycle ID", value: d.cycleId },
-    { label: "Package ID", value: d.packageId },
-    { label: "Created", value: d.createdAt ? formatDateTime(d.createdAt) : "" },
-    { label: "Created by", value: d.createdBy },
-    { label: "Note", value: d.note },
-  ];
-
-  return (
+    return (
     <>
       <div className="flex flex-col gap-2">
         <h1 className="m-0 text-2xl leading-8 font-bold [overflow-wrap:anywhere]">{d.memberName || "Subscription"}</h1>
@@ -123,11 +118,9 @@ export function SubscriptionDetailView({ detail: d }: { detail: SubscriptionDeta
       <div className="flex flex-wrap items-start gap-5">
         <div className="grid min-w-0 flex-[999_1_600px] grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] items-start gap-4">
           <InfoCard title="Member information" rows={memberRows} />
-          <InfoCard title="Subscription information" rows={subscriptionRows} />
-          <InfoCard title="Payment retries" rows={retryRows} />
-          <InfoCard title="Record information" rows={recordRows} />
+          <InfoCard title="Membership information" rows={subscriptionRows} />
         </div>
-        <ActivityTimeline events={buildTimeline(d)} />
+        <ActivityTimeline items={buildTimeline(d, cycles)} cyclesError={cyclesError} />
       </div>
     </>
   );

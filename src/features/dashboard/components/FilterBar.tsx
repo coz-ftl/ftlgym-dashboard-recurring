@@ -1,43 +1,40 @@
 "use client";
 
-import { FilterSelect } from "@/components/ui/FilterSelect";
-import { membershipTypeOptions, rangeOptions, regionOptions } from "../filters";
-import type {
-  DashboardFilters,
-  MembershipTypeFilter,
-  RangeId,
-  RegionFilter,
-} from "../types";
+import { FilterSelect, type FilterOption } from "@/components/ui/FilterSelect";
+import { MonthRangePicker, type MonthRange } from "@/components/ui/MonthRangePicker";
+import { monthEnd, monthPresets, monthStart } from "../filters";
+import type { ClubFilter, LiveFilters } from "../types";
 
 type FilterBarProps = {
-  filters: DashboardFilters;
-  onChange: (filters: DashboardFilters) => void;
+  filters: LiveFilters;
+  onChange: (filters: LiveFilters) => void;
   onReset: () => void;
   isDefault: boolean;
+  /** Today's date in Jakarta (YYYY-MM-DD); the quick ranges are counted from it. */
+  today: string;
+  /** Choices for the Club dropdown: "All clubs" plus the clubs in the data. */
+  clubs: FilterOption<ClubFilter>[];
   /** Extra controls shown after Reset, e.g. the Export button. */
   actions?: React.ReactNode;
 };
 
-export function FilterBar({ filters, onChange, onReset, isDefault, actions }: FilterBarProps) {
+export function FilterBar({ filters, onChange, onReset, isDefault, today, clubs, actions }: FilterBarProps) {
+  // The figures are monthly, so the picker works in whole months; the filter keeps full dates.
+  const months: MonthRange = { from: filters.range.from.slice(0, 7), to: filters.range.to.slice(0, 7) };
+  const presets = monthPresets(today).map(({ label, from, to }) => ({ label, range: { from, to } }));
+
+  function changeRange(range: MonthRange) {
+    onChange({ ...filters, range: { from: monthStart(range.from), to: monthEnd(range.to) } });
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <FilterSelect<RangeId>
-        label="Date range"
-        value={filters.range}
-        options={rangeOptions}
-        onChange={(range) => onChange({ ...filters, range })}
-      />
-      <FilterSelect<RegionFilter>
+      <MonthRangePicker label="Date range" value={months} onChange={changeRange} presets={presets} />
+      <FilterSelect<ClubFilter>
         label="Club"
-        value={filters.region}
-        options={regionOptions}
-        onChange={(region) => onChange({ ...filters, region })}
-      />
-      <FilterSelect<MembershipTypeFilter>
-        label="Membership type"
-        value={filters.membershipType}
-        options={membershipTypeOptions}
-        onChange={(membershipType) => onChange({ ...filters, membershipType })}
+        value={filters.club}
+        options={clubs}
+        onChange={(club) => onChange({ ...filters, club })}
       />
       <button
         type="button"

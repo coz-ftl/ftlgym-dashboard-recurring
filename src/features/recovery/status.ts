@@ -9,10 +9,6 @@ export function stageLabel(stage: RecoveryStage, statusLabel?: string): string {
       return "Grace Period";
     case "suspended":
       return "Suspended";
-    case "disputed":
-      return "Disputed";
-    case "recovered":
-      return "Recovered";
   }
 }
 
@@ -24,9 +20,5 @@ export function stageTone(stage: RecoveryStage, statusLabel?: string): PillTone 
       return "warning";
     case "suspended":
       return "danger";
-    case "disputed":
-      return "danger";
-    case "recovered":
-      return "success";
   }
 }

@@ -59,6 +59,31 @@ function matchesSearch(row: SubscriptionRow, query: string): boolean {
   return digits.length >= 3 && phoneDigits(row.phone).includes(digits);
 }
 
+/**
+ * Members for the top-bar search: matches name, subscription ID, member ID or phone.
+ * Exact ID matches come first, then names that start with the query, then the rest (A–Z).
+ */
+export function searchMembers(rows: SubscriptionRow[], rawQuery: string, limit = 8): SubscriptionRow[] {
+  const query = rawQuery.trim().toLowerCase();
+  if (query.length < 2) return [];
+  const digits = phoneDigits(query);
+
+  const rank = (row: SubscriptionRow): number => {
+    if (row.id === query || row.memberId === query) return 0;
+    if (row.memberName.toLowerCase().startsWith(query)) return 1;
+    return 2;
+  };
+
+  return rows
+    .filter(
+      (row) =>
+        [row.memberName, row.id, row.memberId].some((t) => t.toLowerCase().includes(query)) ||
+        (digits.length >= 3 && phoneDigits(row.phone).includes(digits)),
+    )
+    .sort((a, b) => rank(a) - rank(b) || a.memberName.localeCompare(b.memberName))
+    .slice(0, limit);
+}
+
 function matchesBilling(row: SubscriptionRow, billing: BillingFilter, today: string): boolean {
   const next = row.nextBilling;
   switch (billing) {

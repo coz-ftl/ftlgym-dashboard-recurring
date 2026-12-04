@@ -106,6 +106,32 @@ export type SubscriptionDetail = SubscriptionRow & {
   createdBy: string;
 };
 
+// ----- Billing cycles (activity timeline) -----
+// API: GET /membership/v1/recurring/{subscription_id}/cycles
+
+export type CycleApiItem = {
+  id: string | number;
+  id_master?: string | number | null;
+  cycle_date: string; // "2026-11-25"
+  status?: number | null;
+};
+
+export type CyclesListResponse = {
+  status: boolean;
+  message: string;
+  data: CycleApiItem[];
+};
+
+/** One billing cycle of a subscription. */
+export type SubscriptionCycle = {
+  /** Cycle id; the retries API takes this id. */
+  id: string;
+  /** 1 for the earliest cycle (by date), 2 for the next, and so on. */
+  number: number;
+  /** Cycle date, YYYY-MM-DD. */
+  date: string;
+};
+
 // ----- Filters -----
 
 export type BillingFilter = "any" | "next-7" | "next-30" | "passed" | "none";

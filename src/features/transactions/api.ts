@@ -6,10 +6,12 @@ import type { PaymentApi, PaymentsResponse, Transaction } from "./types";
 const LIST_PATH = "/membership/v1/recurring/payments?offset=0&limit=-1";
 
 function toRow(payment: PaymentApi): Transaction {
+  // console.log("toRow", payment);
   return {
     id: String(payment.transaction_id),
     subscriptionId: String(payment.subscription_id),
     memberName: payment.member?.trim() ?? "",
+    userName: payment.user_name?.trim() ?? "",
     gymmasterId: payment.member_id_gymmaster == null ? "" : String(payment.member_id_gymmaster),
     club: payment.club ?? "",
     packageTitle: payment.package ?? "",

@@ -1,10 +1,12 @@
 import "server-only";
 import { callApi, RecurringApiError } from "@/lib/recurringApi";
 import type {
+  CyclesListResponse,
   RecurringDetailApi,
   RecurringDetailResponse,
   RecurringListResponse,
   RecurringRecordBase,
+  SubscriptionCycle,
   SubscriptionDetail,
   SubscriptionRow,
 } from "./types";
@@ -70,4 +72,18 @@ export async function fetchSubscriptionDetail(id: string): Promise<SubscriptionD
   const body = await callApi<RecurringDetailResponse>(`${DETAIL_PATH}/${encodeURIComponent(id)}`);
   if (!body?.data) return null;
   return toDetail(body.data);
+}
+
+/** Every billing cycle of one subscription, earliest first, numbered 1, 2, 3... by date. */
+export async function fetchCycles(subscriptionId: string): Promise<SubscriptionCycle[]> {
+  const body = await callApi<CyclesListResponse>(`${DETAIL_PATH}/${encodeURIComponent(subscriptionId)}/cycles`);
+  if (!body) throw new RecurringApiError("The API could not find the billing cycles of this subscription (HTTP 404).");
+  if (!Array.isArray(body.data)) {
+    throw new RecurringApiError(body.message || "The API response was not in the expected format.");
+  }
+  return body.data
+    .map((cycle) => ({ id: String(cycle.id), date: dateOnly(cycle.cycle_date) ?? "" }))
+    .filter((cycle) => cycle.date)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((cycle, index) => ({ ...cycle, number: index + 1 }));
 }

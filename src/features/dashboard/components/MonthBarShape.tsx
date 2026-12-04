@@ -1,7 +1,7 @@
 "use client";
 
 import { Rectangle, type BarShapeProps } from "recharts";
-import type { MonthlyPoint } from "../trends";
+import type { MonthlyPoint } from "../badges";
 
 /**
  * Builds a bar shape whose color depends on the month's data

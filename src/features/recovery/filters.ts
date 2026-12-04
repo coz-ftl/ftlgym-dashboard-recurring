@@ -3,7 +3,7 @@ import type { RecoveryCase, StageFilter, StageTab } from "./types";
 
 /** "All open" hides recovered cases; every other tab shows only that stage. */
 export function filterByStage(rows: RecoveryCase[], stage: StageFilter): RecoveryCase[] {
-  if (stage === "all") return rows.filter((r) => r.stage !== "recovered");
+  if (stage === "all") return rows;
   return rows.filter((r) => r.stage === stage);
 }
 
@@ -21,13 +21,6 @@ export function buildStageTabs(rows: RecoveryCase[]): StageTab[] {
       toneClass: "text-warning",
     },
     { id: "suspended", label: "Suspended", count: count("suspended"), toneClass: "text-danger" },
-    { id: "disputed", label: "Disputed", count: count("disputed"), toneClass: "text-danger" },
-    {
-      id: "recovered",
-      label: "Recovered (30 days)",
-      count: count("recovered"),
-      toneClass: "text-success",
-    },
   ];
 }
 
@@ -44,12 +37,6 @@ export function deadlineLabel(row: RecoveryCase, today: string): { text: string;
     };
   }
 
-  if (row.stage === "disputed") {
-    return { text: row.deadlineNote || "—", urgent: false };
-  }
-  if (row.stage === "recovered") {
-    return { text: "—", urgent: false };
-  }
   if (!row.graceEndsAt) {
     return { text: "—", urgent: false };
   }
@@ -73,6 +60,5 @@ export function deadlineLabel(row: RecoveryCase, today: string): { text: string;
 
 export function retriesLabel(row: RecoveryCase): string {
   if (row.retriesLabel) return row.retriesLabel;
-  if (row.stage === "disputed" && row.retriesUsed === 0) return "—";
   return `${row.retriesUsed} of ${row.retriesTotal}`;
 }

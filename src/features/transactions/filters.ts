@@ -1,29 +1,24 @@
 import type { FilterOption } from "@/components/ui/FilterSelect";
-import { addDays } from "@/features/dashboard/filters";
-import type { RangeFilter, Transaction, TransactionFilters, TransactionSummary } from "./types";
+import { rangeLabel } from "@/components/ui/MonthRangePicker";
+import { monthEnd, monthStart } from "@/features/dashboard/filters";
+import type { DateRange } from "@/features/dashboard/types";
+import type { Transaction, TransactionFilters, TransactionSummary } from "./types";
 
-export const defaultFilters: TransactionFilters = {
-  search: "",
-  range: "30d",
-  club: "all",
-  status: "all",
-  method: "all",
-};
+/** Start of the page: the month of `today` with every club and status. Same start as the dashboard. */
+export function transactionDefaults(today: string): TransactionFilters {
+  const month = today.slice(0, 7);
+  return {
+    search: "",
+    range: { from: monthStart(month), to: monthEnd(month) },
+    club: "all",
+    status: "all",
+  };
+}
 
-export const rangeOptions: FilterOption<RangeFilter>[] = [
-  { value: "7d", label: "Last 7 days" },
-  { value: "30d", label: "Last 30 days" },
-  { value: "90d", label: "Last 90 days" },
-  { value: "all", label: "All dates" },
-];
-
-/** How the summary bar words each range, e.g. "collected in the last 7 days". */
-export const rangePhrase: Record<RangeFilter, string> = {
-  "7d": "in the last 7 days",
-  "30d": "in the last 30 days",
-  "90d": "in the last 90 days",
-  all: "in total",
-};
+/** How the summary bar words the range, e.g. "in Nov 2026" or "in Oct 2026 – Dec 2026". */
+export function rangePhrase(range: DateRange): string {
+  return `in ${rangeLabel({ from: range.from.slice(0, 7), to: range.to.slice(0, 7) })}`;
+}
 
 /** "<allLabel>" plus every different value found in the data, A–Z. Empty values become "Not recorded". */
 function optionsFrom(values: string[], allLabel: string): FilterOption<string>[] {
@@ -55,26 +50,11 @@ export function statusOptions(rows: Transaction[]): FilterOption<string>[] {
   return [{ value: "all", label: "Status: All" }, ...statuses.map((s) => ({ value: s, label: s }))];
 }
 
-export function methodOptions(rows: Transaction[]): FilterOption<string>[] {
-  return optionsFrom(
-    rows.map((t) => t.method),
-    "Method: All",
-  );
-}
-
 // ----- The filter functions -----
 
-const RANGE_DAYS = { "7d": 7, "30d": 30, "90d": 90 } as const;
-
-/** First day of the range (YYYY-MM-DD), or null for "All dates". Today counts as day 1. */
-export function rangeStart(range: RangeFilter, today: string): string | null {
-  return range === "all" ? null : addDays(today, -(RANGE_DAYS[range] - 1));
-}
-
-/** Applies every filter. `today` (YYYY-MM-DD) is the end of the date range. */
-export function filterTransactions(rows: Transaction[], filters: TransactionFilters, today: string): Transaction[] {
+/** Applies every filter. The date range is the same as the dashboard's (first and last day, inclusive). */
+export function filterTransactions(rows: Transaction[], filters: TransactionFilters): Transaction[] {
   const query = filters.search.trim().toLowerCase();
-  const from = rangeStart(filters.range, today);
 
   return rows.filter((t) => {
     const date = t.paidAt.slice(0, 10);
@@ -83,17 +63,22 @@ export function filterTransactions(rows: Transaction[], filters: TransactionFilt
         [t.id, t.subscriptionId, t.memberName, t.gatewayRef, t.packageTitle, t.gymmasterId].some((v) =>
           v.toLowerCase().includes(query),
         )) &&
-      (from === null || (date >= from && date <= today)) &&
+      date >= filters.range.from &&
+      date <= filters.range.to &&
       (filters.club === "all" || t.club === filters.club) &&
-      (filters.status === "all" || t.status === filters.status) &&
-      (filters.method === "all" || t.method === filters.method)
+      (filters.status === "all" || t.status === filters.status)
     );
   });
 }
 
-export function isDefaultFilters(filters: TransactionFilters): boolean {
-  return (Object.keys(defaultFilters) as (keyof TransactionFilters)[]).every(
-    (key) => filters[key] === defaultFilters[key],
+export function isDefaultFilters(filters: TransactionFilters, today: string): boolean {
+  const defaults = transactionDefaults(today);
+  return (
+    filters.search === defaults.search &&
+    filters.range.from === defaults.range.from &&
+    filters.range.to === defaults.range.to &&
+    filters.club === defaults.club &&
+    filters.status === defaults.status
   );
 }
 

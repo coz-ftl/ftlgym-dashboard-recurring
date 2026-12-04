@@ -2,7 +2,7 @@ import "server-only";
 import { RecurringApiError } from "./recurringApi";
 
 /** A loaded list is fresh for this long. Older lists are still shown while they reload in the background. */
-export const FRESH_MS = 5 * 60_000;
+export const FRESH_MS = 60 * 60_000;
 
 export type Loaded<T> = {
   data: T;
@@ -21,6 +21,8 @@ type Slot = {
   inFlight?: Promise<void>;
   /** The error from the newest failed load, cleared when a load succeeds. */
   lastError?: unknown;
+  /** Counts `patchList` calls, so a load that began before a patch can tell it is out of date. */
+  patches?: number;
 };
 
 type Store = Map<string, Slot>;
@@ -50,8 +52,12 @@ export function startRefresh<T>(key: string, load: () => Promise<T>): Promise<vo
   const slot = slotFor(key);
   if (slot.inFlight) return slot.inFlight;
 
+  const patchesAtStart = slot.patches ?? 0;
   slot.inFlight = load()
     .then((data) => {
+      // A patch landed while this load was running, so this copy may predate the change it
+      // describes. Drop it; the reload that `reloadAfterWrite` queues replaces it.
+      if ((slot.patches ?? 0) !== patchesAtStart) return;
       slot.entry = { data, fetchedAt: Date.now() };
       slot.lastError = undefined;
     })
@@ -62,6 +68,27 @@ export function startRefresh<T>(key: string, load: () => Promise<T>): Promise<vo
       slot.inFlight = undefined;
     });
   return slot.inFlight;
+}
+
+/**
+ * Change the loaded copy of a list in place (for example after a write the API has accepted),
+ * so pages show the result at once. `fetchedAt` is left alone, because the data was not
+ * re-fetched. Does nothing when the list has not been loaded yet.
+ */
+export function patchList<T>(key: string, update: (data: T) => T): void {
+  const slot = store.get(key);
+  if (!slot?.entry) return;
+  slot.entry.data = update(slot.entry.data as T);
+  slot.patches = (slot.patches ?? 0) + 1;
+}
+
+/**
+ * Reload a list in the background after a write. A reload already running may have started
+ * before the write and carry old data, so this waits for it and then starts a fresh one.
+ */
+export function reloadAfterWrite<T>(key: string, load: () => Promise<T>): void {
+  const running = store.get(key)?.inFlight;
+  void (running ?? Promise.resolve()).then(() => startRefresh(key, load));
 }
 
 function toLoaded<T>(entry: Entry, lastError: unknown): Loaded<T> {

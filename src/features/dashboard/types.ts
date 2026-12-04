@@ -44,17 +44,27 @@ export type Charge = {
 
 // ----- Filters -----
 
-export type RangeId = "current-month" | "last-3-months" | "last-6-months";
-export type RegionFilter = "all" | Region;
+export type RangeId = "current-month" | "last-3-months" | "last-6-months" | "year-to-date";
+/** "all" or a club_id as text, e.g. "86". */
+export type ClubFilter = string;
 export type MembershipTypeFilter = "all" | MembershipType;
 
 export type DashboardFilters = {
   range: RangeId;
-  region: RegionFilter;
+  club: ClubFilter;
   membershipType: MembershipTypeFilter;
 };
 
 export type DateRange = { from: string; to: string };
+
+/**
+ * Filters of the live dashboard (KPI cards and charts). The API groups figures by month, so the
+ * range always starts on the 1st of a month and ends on the last day of a month (YYYY-MM-DD).
+ */
+export type LiveFilters = {
+  range: DateRange;
+  club: ClubFilter;
+};
 
 // ----- Cards -----
 
@@ -64,6 +74,7 @@ export type KpiCardData = {
   id: string;
   label: string;
   value: string;
-  note: string;
+  /** Optional small text under the value. Cards without it show only the label and value. */
+  note?: string;
   tone: KpiTone;
 };

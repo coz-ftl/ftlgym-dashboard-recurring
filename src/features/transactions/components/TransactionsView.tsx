@@ -5,12 +5,11 @@ import { Pagination } from "@/components/ui/Pagination";
 import { buildTransactionsExport } from "../export";
 import {
   clubOptions,
-  defaultFilters,
   filterTransactions,
-  methodOptions,
   rangePhrase,
   statusOptions,
   summarize,
+  transactionDefaults,
 } from "../filters";
 import type { Transaction, TransactionFilters } from "../types";
 import { TransactionDetail } from "./TransactionDetail";
@@ -33,15 +32,15 @@ type Props = {
  * Clicking a transaction ID shows its details underneath the table.
  */
 export function TransactionsView({ rows, today }: Props) {
-  const [filters, setFilters] = useState<TransactionFilters>(defaultFilters);
+  const defaults = useMemo(() => transactionDefaults(today), [today]);
+  const [filters, setFilters] = useState<TransactionFilters>(defaults);
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const detailRef = useRef<HTMLDivElement>(null);
 
   const clubs = useMemo(() => clubOptions(rows), [rows]);
   const statuses = useMemo(() => statusOptions(rows), [rows]);
-  const methods = useMemo(() => methodOptions(rows), [rows]);
-  const filtered = useMemo(() => filterTransactions(rows, filters, today), [rows, filters, today]);
+  const filtered = useMemo(() => filterTransactions(rows, filters), [rows, filters]);
   const summary = useMemo(() => summarize(filtered), [filtered]);
 
   // Stay on a valid page even if the list got shorter.
@@ -68,17 +67,17 @@ export function TransactionsView({ rows, today }: Props) {
     <div className="flex flex-col gap-4">
       <TransactionFilterBar
         filters={filters}
+        today={today}
         clubOptions={clubs}
         statusOptions={statuses}
-        methodOptions={methods}
         shown={filtered.length}
         total={rows.length}
-        buildExport={() => buildTransactionsExport(filtered, filters, today)}
+        buildExport={() => buildTransactionsExport(filtered, filters)}
         onChange={changeFilters}
-        onReset={() => changeFilters(defaultFilters)}
+        onReset={() => changeFilters(defaults)}
       />
 
-      <TransactionSummaryBar summary={summary} phrase={rangePhrase[filters.range]} />
+      <TransactionSummaryBar summary={summary} phrase={rangePhrase(filters.range)} />
 
       <section aria-label="Transaction list" className="overflow-hidden rounded-xl border border-line bg-white">
         <TransactionsTable rows={pageRows} selectedId={selected?.id ?? null} onSelect={select} />

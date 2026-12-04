@@ -2,7 +2,7 @@
 // API: GET /membership/v1/recurring/recovery — mapped to `RecoveryCase` in ./api.ts.
 
 /** Which stage of the recovery process a case is in (used for tabs / filters). */
-export type RecoveryStage = "grace" | "suspended" | "disputed" | "recovered";
+export type RecoveryStage = "grace" | "suspended";
 
 /** Action buttons the API allows for one case. */
 export type RecoveryActions = {
@@ -14,8 +14,11 @@ export type RecoveryActions = {
 /** One failed payment that needs (or needed) recovery. */
 export type RecoveryCase = {
   id: string;
+  cycle_id: string;
   subscriptionId: string;
   memberName: string;
+  /** The member's GymMaster id (API `member_id_gymmaster`), used to send a payment link. "" when missing. */
+  gymmasterId: string;
   club: string;
   /** Why the payment failed, or member_subtitle without the club when the API sends one. */
   reason: string;
@@ -36,6 +39,7 @@ export type RecoveryCase = {
   graceEndsAt: string | null;
   /** API deadline text, e.g. "8 Dec · 7 days" or "23 Oct · 39 days overdue". */
   graceDeadlineLabel: string;
+  grace_days_left: number;
   /** Extra deadline text for disputed cases. Empty otherwise. */
   deadlineNote: string;
   /** Retries used so far. */
@@ -65,7 +69,7 @@ export type StageTab = {
 export type RecoveryApiItem = {
   subscription_id: string | number;
   plan_id?: number | null;
-  cycle_id?: number | null;
+  cycle_id?: string | null;
   member: string;
   member_id?: number | null;
   member_id_gymmaster?: number | null;

@@ -44,7 +44,6 @@ export function buildTransactionExport(
   ];
 
   const parts = ["autopay-transactions", range.from, "to", range.to];
-  if (filters.region !== "all") parts.push(slug(filters.region));
   if (filters.membershipType !== "all") parts.push(slug(filters.membershipType));
 
   return {

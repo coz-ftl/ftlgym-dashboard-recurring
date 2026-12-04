@@ -1,8 +1,8 @@
 "use client";
 
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { MonthlyPoint } from "../badges";
 import { formatMillions } from "../format";
-import type { MonthlyPoint } from "../trends";
 import { ChartCard } from "./ChartCard";
 import { makeMonthBarShape } from "./MonthBarShape";
 
@@ -14,11 +14,11 @@ export function RevenueChart({ data }: { data: MonthlyPoint[] }) {
 
   return (
     <ChartCard
-      title="Monthly recurring revenue"
-      subtitle={`Rp million · ${first.month} – ${last.month} 2027`}
-      isEmpty={data.every((p) => p.chargeCount === 0)}
+      title="Collected revenue"
+      subtitle={`Rp million · ${first.month} – ${last.month} ${last.monthKey.slice(0, 4)}`}
+      isEmpty={data.every((p) => p.expected === 0)}
     >
-      <div role="img" aria-label="Bar chart of collected recurring revenue per month, in Rp million">
+      <div role="img" aria-label="Bar chart of collected revenue per month, in Rp million">
         <ResponsiveContainer width="100%" height={220}>
           <BarChart data={data} margin={{ top: 22, right: 8, bottom: 0, left: 8 }}>
             <CartesianGrid vertical={false} stroke="var(--color-line)" />
@@ -32,7 +32,6 @@ export function RevenueChart({ data }: { data: MonthlyPoint[] }) {
             <Tooltip
               cursor={{ fill: "var(--color-blue-50)" }}
               formatter={(value) => [`Rp${formatMillions(Number(value))} million`, "Collected"]}
-              labelFormatter={(label) => `${label} 2027`}
             />
             <Bar dataKey="revenue" shape={revenueBar} maxBarSize={48} isAnimationActive={false}>
               <LabelList

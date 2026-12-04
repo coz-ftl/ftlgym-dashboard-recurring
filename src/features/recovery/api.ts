@@ -9,9 +9,6 @@ const LIST_PATH = "/membership/v1/recurring/recovery?offset=0&limit=-1";
 export function stageFromStatus(status: string): RecoveryStage {
   const s = status.trim().toLowerCase();
   if (s.includes("grace")) return "grace";
-  if (s.includes("disput")) return "disputed";
-  if (s.includes("recover")) return "recovered";
-  // "Suspended", "Retries Exhausted", and anything else open stays in Suspended.
   return "suspended";
 }
 
@@ -23,8 +20,10 @@ function toRow(item: RecoveryApiItem): RecoveryCase {
 
   return {
     id: cycleId ? `${subscriptionId}-${cycleId}` : subscriptionId,
+    cycle_id: cycleId,
     subscriptionId,
     memberName: item.member?.trim() ?? "",
+    gymmasterId: item.member_id_gymmaster == null ? "" : String(item.member_id_gymmaster),
     club: item.club?.trim() ?? "",
     reason: item.failure_reason?.trim() ?? "",
     memberSubtitle: item.member_subtitle?.trim() ?? "",
@@ -34,7 +33,8 @@ function toRow(item: RecoveryApiItem): RecoveryCase {
     failedAtLabel: item.failure_date_label?.trim() ?? "",
     graceEndsAt: item.grace_deadline ? item.grace_deadline.slice(0, 10) : null,
     graceDeadlineLabel: item.grace_deadline_label?.trim() ?? "",
-    deadlineNote: stage === "disputed" ? item.grace_deadline_label?.trim() ?? "" : "",
+    grace_days_left: item.grace_days_left ?? 0,
+    deadlineNote: item.grace_deadline_label?.trim() ?? "",
     retriesUsed: item.retries_used ?? 0,
     retriesTotal: item.retries_max ?? 0,
     retriesLabel: item.retries_label?.trim() ?? "",

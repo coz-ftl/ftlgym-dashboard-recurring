@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { refreshData } from "@/lib/refreshData";
+import { DATA_REFRESH_EVENT } from "./TopProgressBar";
 
 type ListStatus = { fetchedAt: number | null; refreshing: boolean; failed: boolean };
-type Status = Record<"subscriptions" | "transactions" | "recovery", ListStatus>;
+type Status = Record<"subscriptions" | "transactions" | "recovery" | "badges", ListStatus>;
 
-const KEYS = ["subscriptions", "transactions", "recovery"] as const;
+const KEYS = ["subscriptions", "transactions", "recovery", "badges"] as const;
 const POLL_MS = 3000;
-const GIVE_UP_MS = 5 * 60_000;
+const GIVE_UP_MS = 60 * 60_000;
 
 async function readStatus(): Promise<Status> {
   const res = await fetch("/api/data-status", { cache: "no-store" });
@@ -33,6 +34,7 @@ export function RefreshDataButton() {
     setBusy(true);
     const before = await readStatus();
     await refreshData();
+    window.dispatchEvent(new Event(DATA_REFRESH_EVENT));
 
     const started = Date.now();
     let sawRefreshing = false;

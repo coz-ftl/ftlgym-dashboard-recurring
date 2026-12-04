@@ -2,8 +2,9 @@
 
 import { usePathname } from "next/navigation";
 import { Fragment, Suspense } from "react";
-import { MenuIcon, SearchIcon } from "@/components/icons";
+import { MenuIcon } from "@/components/icons";
 import { matchPath, subscriptionDetail } from "@/config/navigation";
+import { MemberSearch } from "./MemberSearch";
 import { RefreshDataButton } from "./RefreshDataButton";
 
 type Crumb = { label: string; current?: boolean };
@@ -59,27 +60,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
-        <div className="relative flex items-center">
-          <span className="pointer-events-none absolute left-2.5 text-slate">
-            <SearchIcon />
-          </span>
-          <input
-            type="search"
-            aria-label="Search members or subscriptions"
-            placeholder="Search member, ID or subscription"
-            className="h-9 w-[260px] max-w-full rounded-lg border border-field-border bg-field-bg pr-3 pl-[34px] text-[13px] text-ink placeholder:text-slate"
-          />
-        </div>
-
-        <select
-          aria-label="Club scope"
-          defaultValue="All clubs"
-          className="h-9 rounded-lg border border-field-border bg-white px-2.5 text-[13px] text-ink"
-        >
-          <option>All clubs</option>
-          <option>Jakarta clubs</option>
-          <option>Bali clubs</option>
-        </select>
+        <MemberSearch />
 
         <RefreshDataButton />
 

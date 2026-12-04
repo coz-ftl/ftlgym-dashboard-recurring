@@ -22,22 +22,29 @@ export class RecurringApiError extends Error {
 }
 
 /**
- * GET one path from the recurring-payments API and return the parsed body.
+ * GET one path from the recurring-payments API and return the parsed body. Pass `options.body`
+ * to POST that JSON instead.
  * Returns null when the API answers 404 (the record does not exist).
  * Every other problem (backend down, bad token, error status, broken JSON) throws a RecurringApiError.
  */
-export async function callApi<T extends { status: boolean; message: string }>(path: string): Promise<T | null> {
+export async function callApi<T extends { status: boolean; message: string }>(
+  path: string,
+  options?: { body: unknown },
+): Promise<T | null> {
   const baseUrl = (process.env.RECURRING_API_BASE_URL ?? DEFAULT_BASE_URL).replace(/\/$/, "");
   const token = process.env.RECURRING_API_TOKEN;
 
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${path}`, {
+      method: options ? "POST" : "GET",
       cache: "no-store", // always show current data
       headers: {
         Accept: "application/json",
+        ...(options ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
+      body: options ? JSON.stringify(options.body) : undefined,
     });
   } catch {
     throw new RecurringApiError(
