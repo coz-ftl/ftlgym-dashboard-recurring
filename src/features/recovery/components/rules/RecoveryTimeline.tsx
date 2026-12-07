@@ -14,15 +14,7 @@ const toneRing: Record<TimelineTone, string> = {
 };
 
 /** Visual schedule for one failed payment, built from the current recovery rules. */
-export function RecoveryTimeline({
-  nodes,
-  graceEndDay,
-  autoSuspend,
-}: {
-  nodes: TimelineNode[];
-  graceEndDay: number;
-  autoSuspend: boolean;
-}) {
+export function RecoveryTimeline({ nodes, graceEndDay }: { nodes: TimelineNode[]; graceEndDay: number }) {
 
   // console.log({ nodes, graceEndDay });
 
@@ -94,9 +86,7 @@ export function RecoveryTimeline({
       <div className="flex flex-wrap gap-2">
         <StatusPill label={`Subscription: Active through ${subtractOneDay(nodes[nodes.length - 1].date)} `} tone="success" />
         <StatusPill label="Payment: Failed · Grace Period" tone="warning" />
-        {autoSuspend && (
-          <StatusPill label={`${nodes[nodes.length - 1].date}: Suspended if unpaid`} tone="danger" />
-        )}
+        <StatusPill label={`${nodes[nodes.length - 1].date}: Suspended if unpaid`} tone="danger" />
       </div>
     </section>
   );

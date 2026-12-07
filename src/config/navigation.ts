@@ -4,7 +4,6 @@ export type NavIcon =
   | "transactions"
   | "recovery"
   | "reports"
-  | "plans"
   | "billing"
   | "recoveryRules"
   | "paymentMethods"
@@ -87,15 +86,6 @@ export const navGroups: NavGroup[] = [
     title: "Configuration",
     items: [
       {
-        id: "membership-plans",
-        label: "Membership Plans",
-        title: "Membership Plans",
-        description:
-          "Plans members can buy with Monthly AutoPay in the FTL Stride App. Price and protection changes go to Director approval before they take effect.",
-        href: "/membership-plans",
-        icon: "plans",
-      },
-      {
         id: "billing-rules",
         label: "Billing Rules",
         title: "Billing Rules",
@@ -148,15 +138,6 @@ export const navGroups: NavGroup[] = [
           "The minimum commitment, when members can cancel in the app, and what happens to access, billing and price protection.",
         href: "/cancellation-rules",
         icon: "cancellation",
-      },
-      {
-        id: "notifications",
-        label: "Notifications",
-        title: "Notifications",
-        description:
-          "Messages members receive across the AutoPay lifecycle. Variables fill in automatically.",
-        href: "/notifications",
-        icon: "notifications",
       },
       {
         id: "system-settings",

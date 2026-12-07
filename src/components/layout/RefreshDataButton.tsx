@@ -6,9 +6,9 @@ import { refreshData } from "@/lib/refreshData";
 import { DATA_REFRESH_EVENT } from "./TopProgressBar";
 
 type ListStatus = { fetchedAt: number | null; refreshing: boolean; failed: boolean };
-type Status = Record<"subscriptions" | "transactions" | "recovery" | "badges", ListStatus>;
+type Status = Record<"subscriptions" | "transactions" | "recovery" | "badges" | "reports", ListStatus>;
 
-const KEYS = ["subscriptions", "transactions", "recovery", "badges"] as const;
+const KEYS = ["subscriptions", "transactions", "recovery", "badges", "reports"] as const;
 const POLL_MS = 3000;
 const GIVE_UP_MS = 60 * 60_000;
 

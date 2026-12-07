@@ -23,6 +23,16 @@ export type ClubPerformanceRow = {
   cancellation: string;
 };
 
+/** Everything the reports page shows, as the reports API sends it (plus the period it covers). */
+export type ReportsPayload = {
+  defaultReportId: string;
+  reports: ReportDefinition[];
+  clubPerformance: ClubPerformanceRow[];
+  /** First and last month of the monthly series, "2026-07" and "2026-12". Null when the API does not send them. */
+  monthFrom: string | null;
+  monthTo: string | null;
+};
+
 export type ReportBar = {
   label: string;
   display: string;

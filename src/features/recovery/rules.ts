@@ -23,17 +23,6 @@ export type RecoveryRules = {
   retryTime: string; // "09:00 WIB"
   tryBackupCard: boolean;
   stopOnHardDecline: boolean;
-
-  autoSuspend: boolean;
-  /** What happens while suspended. */
-  whileSuspended: string;
-  /** Days after suspension before the subscription ends. */
-  finalCutoffDays: number;
-
-  autoReactivate: boolean;
-  requireSettlement: boolean;
-  resumeBillingSchedule: boolean;
-  keepPriceProtection: boolean;
 };
 
 export const DEFAULT_RECOVERY_RULES: RecoveryRules = {
@@ -45,13 +34,6 @@ export const DEFAULT_RECOVERY_RULES: RecoveryRules = {
   retryTime: "09:00 WIB",
   tryBackupCard: false,
   stopOnHardDecline: true,
-  autoSuspend: true,
-  whileSuspended: "Block entry and bookings",
-  finalCutoffDays: 30,
-  autoReactivate: true,
-  requireSettlement: true,
-  resumeBillingSchedule: true,
-  keepPriceProtection: true,
 };
 
 /** Automatic retries only (excludes the first billing-run attempt). */
@@ -82,11 +64,6 @@ export function suspendAfterLabel(rules: RecoveryRules = DEFAULT_RECOVERY_RULES)
   return `${ordinal(rules.graceEndDay)} of the month, 23:59 WIB`;
 }
 
-/** "30 days after suspension" */
-export function finalCutoffLabel(rules: RecoveryRules = DEFAULT_RECOVERY_RULES): string {
-  return `${rules.finalCutoffDays} days after suspension`;
-}
-
 function ordinal(n: number): string {
   const v = n % 100;
   if (v >= 11 && v <= 13) return `${n}th`;
@@ -114,9 +91,13 @@ export function loadRecoveryRules(): RecoveryRules {
     const raw = window.localStorage.getItem(RECOVERY_RULES_STORAGE_KEY);
     if (!raw) return DEFAULT_RECOVERY_RULES;
     const parsed = JSON.parse(raw) as Partial<RecoveryRules>;
+    // Keep only the fields the rules still have, so values saved by older versions are dropped.
+    const keys = Object.keys(DEFAULT_RECOVERY_RULES) as (keyof RecoveryRules)[];
+    const rules = Object.fromEntries(
+      keys.map((key) => [key, parsed[key] ?? DEFAULT_RECOVERY_RULES[key]]),
+    ) as RecoveryRules;
     return {
-      ...DEFAULT_RECOVERY_RULES,
-      ...parsed,
+      ...rules,
       retrySchedule:
         Array.isArray(parsed.retrySchedule) && parsed.retrySchedule.length > 0
           ? parsed.retrySchedule.map(Number)
@@ -225,7 +206,8 @@ export function buildExampleTimeline(
 
   const lastRetry = scheduleDates[0];
 
-  if (rules.autoSuspend && lastRetry) {
+  // Grace always ends in suspension, so the timeline always shows it.
+  if (lastRetry) {
     const suspensionDay = lastRetry.day + rules.graceEndDay <= 31 ? lastRetry.day + rules.graceEndDay : lastRetry.day + rules.graceEndDay - 31;
     const suspensionMonth = lastRetry.day + rules.graceEndDay <= 31 ? lastRetry.month : lastRetry.month === "Des" ? "Jan" : "Feb";
 

@@ -4,20 +4,23 @@ type Props = {
   label: string;
   pressed: boolean;
   onChange: (next: boolean) => void;
+  /** Fixed settings: shown in their state but cannot be changed. */
+  disabled?: boolean;
 };
 
-/** Small on/off switch used on the Recovery Rules form. */
-export function Toggle({ label, pressed, onChange }: Props) {
+/** Small on/off switch used on the rules forms. */
+export function Toggle({ label, pressed, onChange, disabled = false }: Props) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={pressed}
       aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!pressed)}
-      className={`relative h-[26px] w-11 flex-none cursor-pointer rounded-full border-0 p-0 ${
-        pressed ? "bg-blue-600" : "bg-slate"
-      }`}
+      className={`relative h-[26px] w-11 flex-none rounded-full border-0 p-0 ${
+        disabled ? "cursor-default opacity-60" : "cursor-pointer"
+      } ${pressed ? "bg-blue-600" : "bg-slate"}`}
     >
       <span
         aria-hidden="true"

@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState } from "react";
 import {
   buildExampleTimeline,
   DEFAULT_RECOVERY_RULES,
-  finalCutoffLabel,
   graceDurationLabel,
   loadRecoveryRules,
   retryScheduleLabel,
@@ -32,16 +31,6 @@ const RETRY_TIME_OPTIONS = [
   { value: "09:00 WIB", label: "09:00 WIB" },
   { value: "06:00 WIB", label: "06:00 WIB" },
   { value: "12:00 WIB", label: "12:00 WIB" },
-];
-
-const CUTOFF_OPTIONS = [14, 30, 45, 60].map((d) => ({
-  value: String(d),
-  label: `${d} days after suspension`,
-}));
-
-const SUSPENDED_OPTIONS = [
-  { value: "Block entry and bookings", label: "Block entry and bookings" },
-  { value: "Block entry only", label: "Block entry only" },
 ];
 
 function sameRules(a: RecoveryRules, b: RecoveryRules): boolean {
@@ -79,27 +68,6 @@ function buildChanges(saved: RecoveryRules, draft: RecoveryRules): RuleChange[] 
     onOff(draft.stopOnHardDecline),
   );
 
-  push("Suspension · Enable auto suspend", onOff(saved.autoSuspend), onOff(draft.autoSuspend), true);
-  push("Suspension · While suspended", saved.whileSuspended, draft.whileSuspended);
-  push("Suspension · Final cut-off", finalCutoffLabel(saved), finalCutoffLabel(draft));
-
-  push("Reactivation · Auto reactivate after payment", onOff(saved.autoReactivate), onOff(draft.autoReactivate));
-  push(
-    "Reactivation · Require outstanding settlement",
-    onOff(saved.requireSettlement),
-    onOff(draft.requireSettlement),
-  );
-  push(
-    "Reactivation · Resume original billing schedule",
-    onOff(saved.resumeBillingSchedule),
-    onOff(draft.resumeBillingSchedule),
-  );
-  push(
-    "Reactivation · Keep price protection on recovery",
-    onOff(saved.keepPriceProtection),
-    onOff(draft.keepPriceProtection),
-  );
-
   return changes;
 }
 
@@ -118,6 +86,7 @@ export function RecoveryRulesView() {
 
   useEffect(() => {
     const loaded = loadRecoveryRules();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is only readable in the browser
     setSaved(loaded);
     setDraft(loaded);
     setReady(true);
@@ -244,11 +213,7 @@ export function RecoveryRulesView() {
         </button>
       </div>
 
-      <RecoveryTimeline
-        nodes={timeline}
-        graceEndDay={draft.graceEndDay}
-        autoSuspend={draft.autoSuspend}
-      />
+      <RecoveryTimeline nodes={timeline} graceEndDay={draft.graceEndDay} />
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,440px),1fr))] items-start gap-4">
         <RuleSection

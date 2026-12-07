@@ -4,6 +4,8 @@ import type { BadgesBreakdown } from "@/features/dashboard/badges";
 import { fetchBadges } from "@/features/dashboard/badgesApi";
 import { fetchRecoveryCases } from "@/features/recovery/api";
 import type { RecoveryCase } from "@/features/recovery/types";
+import { fetchReports } from "@/features/reports/api";
+import type { ReportsPayload } from "@/features/reports/types";
 import { fetchSubscriptions } from "@/features/subscriptions/api";
 import type { SubscriptionRow } from "@/features/subscriptions/types";
 import { fetchTransactions } from "@/features/transactions/api";
@@ -23,6 +25,7 @@ const loaders = {
   transactions: fetchTransactions,
   recovery: fetchRecoveryCases,
   badges: fetchBadges,
+  reports: fetchReports,
 } as const;
 
 export async function getSubscriptions(): Promise<Loaded<SubscriptionRow[]>> {
@@ -45,12 +48,18 @@ export async function getBadges(): Promise<Loaded<BadgesBreakdown>> {
   return readList("badges", loaders.badges);
 }
 
+export async function getReports(): Promise<Loaded<ReportsPayload>> {
+  await connection();
+  return readList("reports", loaders.reports);
+}
+
 /** Start reloading every list in the background and return at once. */
 export function refreshAllLists(): void {
   void startRefresh("subscriptions", loaders.subscriptions);
   void startRefresh("transactions", loaders.transactions);
   void startRefresh("recovery", loaders.recovery);
   void startRefresh("badges", loaders.badges);
+  void startRefresh("reports", loaders.reports);
 }
 
 /**
@@ -85,5 +94,6 @@ export function listStatus() {
     transactions: statusOf("transactions"),
     recovery: statusOf("recovery"),
     badges: statusOf("badges"),
+    reports: statusOf("reports"),
   };
 }

@@ -9,8 +9,8 @@ export function ClubPerformanceTable({ rows }: Props) {
   return (
     <section className="overflow-hidden rounded-xl border border-line bg-white">
       <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 py-4">
-        <h2 className="m-0 text-base font-bold">Club performance · May 2027</h2>
-        <span className="text-xs text-slate">Top 6 clubs by active subscriptions</span>
+        <h2 className="m-0 text-base font-bold">Club performance</h2>
+        <span className="text-xs text-slate">Current snapshot by club · not changed by the date range</span>
       </div>
       <div className="overflow-x-auto">
         <div className="min-w-[640px]">

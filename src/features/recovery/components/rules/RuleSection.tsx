@@ -11,6 +11,7 @@ export type RuleRow =
       value: boolean;
       lock?: string;
       tag?: string;
+      disabled?: boolean;
       onChange: (next: boolean) => void;
     }
   | {
@@ -21,10 +22,11 @@ export type RuleRow =
       value: string;
       options: { value: string; label: string }[];
       tag?: string;
+      disabled?: boolean;
       onChange: (next: string) => void;
     };
 
-/** One card of recovery settings (Grace, Retry, Suspension, Reactivation). */
+/** One card of recovery settings (Grace Period, Automatic Retry). */
 export function RuleSection({
   title,
   description,
@@ -73,13 +75,14 @@ export function RuleSection({
           </div>
 
           {row.kind === "toggle" ? (
-            <Toggle label={row.label} pressed={row.value} onChange={row.onChange} />
+            <Toggle label={row.label} pressed={row.value} onChange={row.onChange} disabled={row.disabled} />
           ) : (
             <select
               aria-label={row.label}
               value={row.value}
+              disabled={row.disabled}
               onChange={(e) => row.onChange(e.target.value)}
-              className="h-10 min-w-0 flex-[0_1_250px] rounded-lg border border-field-border bg-white px-2.5 text-[13px] text-ink"
+              className="h-10 min-w-0 flex-[0_1_250px] rounded-lg border border-field-border bg-white px-2.5 text-[13px] text-ink disabled:bg-neutral-bg disabled:text-neutral"
             >
               {row.options.map((o) => (
                 <option key={o.value} value={o.value}>

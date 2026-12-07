@@ -1,4 +1,4 @@
-import { formatReportValue } from "../data";
+import { formatReportValue, isMonthly } from "../data";
 import type { ReportBar, ReportDefinition } from "../types";
 
 type Props = {
@@ -8,7 +8,10 @@ type Props = {
 
 /** Selected report summary + simple bar chart (prototype style). */
 export function ReportChart({ report, bars }: Props) {
-  const last = bars[bars.length - 1];
+  // Monthly: the header shows the latest month. Category: it shows the highest item (the first bar).
+  const monthly = isMonthly(report);
+  const headIndex = monthly ? bars.length - 1 : 0;
+  const head = bars[headIndex];
 
   return (
     <section className="flex flex-col gap-4 rounded-xl border border-line bg-white px-[22px] py-5">
@@ -17,11 +20,11 @@ export function ReportChart({ report, bars }: Props) {
           <h2 className="m-0 text-lg font-bold">{report.name}</h2>
           <span className="text-[13px] text-slate">{report.unit}</span>
         </div>
-        {last && (
+        {head && (
           <div className="flex flex-col items-end">
-            <span className="text-xs text-slate">{last.label}</span>
+            <span className="text-xs text-slate">{monthly ? head.label : `Highest: ${head.label}`}</span>
             <span className="text-2xl font-extrabold tabular-nums">
-              {formatReportValue(report.values[report.values.length - 1] ?? 0, report.suffix)}
+              {formatReportValue(report.values[headIndex] ?? 0, report.suffix)}
             </span>
           </div>
         )}
@@ -29,7 +32,7 @@ export function ReportChart({ report, bars }: Props) {
 
       {bars.length === 0 ? (
         <p className="m-0 flex h-[220px] items-center justify-center border-b border-line text-sm text-slate">
-          No sample data in this date range.
+          No data in this date range.
         </p>
       ) : (
         <>
@@ -48,7 +51,7 @@ export function ReportChart({ report, bars }: Props) {
 
           <div className="flex gap-3.5">
             {bars.map((bar) => (
-              <span key={bar.label} className="flex-1 text-center text-xs text-slate">
+              <span key={bar.label} className="flex-1 truncate text-center text-xs text-slate" title={bar.label}>
                 {bar.label}
               </span>
             ))}

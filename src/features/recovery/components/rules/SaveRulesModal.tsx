@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 export type RuleChange = {
   label: string;
   from: string;
@@ -13,10 +15,32 @@ type Props = {
   onReasonChange: (value: string) => void;
   onCancel: () => void;
   onConfirm: () => void;
+  /** Dialog heading. Defaults to the Recovery Rules wording. */
+  title?: string;
+  /** Line under the change list. */
+  note?: string;
+  /** Warning shown when a change needs approval. */
+  approvalNote?: ReactNode;
+  /** Prefix for element ids, so two dialogs never share ids. */
+  idPrefix?: string;
 };
 
-/** Confirm dialog before saving recovery rule edits. */
-export function SaveRulesModal({ changes, reason, onReasonChange, onCancel, onConfirm }: Props) {
+/** Confirm dialog before saving rule edits (Recovery Rules, Billing Rules, Payment Methods). */
+export function SaveRulesModal({
+  changes,
+  reason,
+  onReasonChange,
+  onCancel,
+  onConfirm,
+  title = "Save recovery rule changes?",
+  note = "Applies to payments that fail after saving. Members already in a grace period keep their current deadline and retry plan.",
+  approvalNote = (
+    <>
+      Grace and suspension changes need <strong>Director approval</strong>. Current rules stay active until approved.
+    </>
+  ),
+  idPrefix = "recovery-rules",
+}: Props) {
   const needsApproval = changes.some((c) => c.needsApproval);
   const canConfirm = reason.trim().length > 0;
 
@@ -25,11 +49,11 @@ export function SaveRulesModal({ changes, reason, onReasonChange, onCancel, onCo
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby="recovery-rules-save-title"
+        aria-labelledby={`${idPrefix}-save-title`}
         className="flex w-full max-w-[520px] flex-col gap-4 rounded-[14px] bg-white p-6 shadow-[0_24px_48px_rgba(16,24,40,0.2)]"
       >
-        <h2 id="recovery-rules-save-title" className="m-0 text-lg leading-[26px] font-bold">
-          Save recovery rule changes?
+        <h2 id={`${idPrefix}-save-title`} className="m-0 text-lg leading-[26px] font-bold">
+          {title}
         </h2>
 
         <div className="overflow-hidden rounded-[10px] border border-line">
@@ -48,24 +72,20 @@ export function SaveRulesModal({ changes, reason, onReasonChange, onCancel, onCo
           ))}
         </div>
 
-        <p className="m-0 text-[13px] leading-5 text-heading">
-          Applies to payments that fail after saving. Members already in a grace period keep their
-          current deadline and retry plan.
-        </p>
+        <p className="m-0 text-[13px] leading-5 text-heading">{note}</p>
 
         {needsApproval && (
           <div className="rounded-[10px] bg-warning-bg px-3 py-3 text-[13px] leading-5 text-warning">
-            Grace and suspension changes need <strong>Director approval</strong>. Current rules stay
-            active until approved.
+            {approvalNote}
           </div>
         )}
 
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="recovery-rules-reason" className="text-[13px] font-semibold text-heading">
+          <label htmlFor={`${idPrefix}-reason`} className="text-[13px] font-semibold text-heading">
             Reason for change <span className="font-medium text-slate">(required)</span>
           </label>
           <textarea
-            id="recovery-rules-reason"
+            id={`${idPrefix}-reason`}
             rows={3}
             value={reason}
             onChange={(e) => onReasonChange(e.target.value)}

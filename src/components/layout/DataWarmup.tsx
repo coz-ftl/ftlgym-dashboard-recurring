@@ -1,5 +1,5 @@
 import { unstable_rethrow } from "next/navigation";
-import { getBadges, getRecoveryCases, getSubscriptions, getTransactions } from "@/lib/cachedData";
+import { getBadges, getRecoveryCases, getReports, getSubscriptions, getTransactions } from "@/lib/cachedData";
 
 /**
  * Preloads the big API lists into the server cache, so Subscriptions, Transactions and
@@ -15,6 +15,7 @@ export async function DataWarmup() {
     getTransactions(),
     getRecoveryCases(),
     getBadges(),
+    getReports(),
   ]);
   for (const result of results) {
     if (result.status === "rejected") unstable_rethrow(result.reason);
