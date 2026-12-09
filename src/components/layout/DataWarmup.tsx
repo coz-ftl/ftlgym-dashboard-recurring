@@ -4,9 +4,7 @@ import { getBadges, getRecoveryCases, getReports, getSubscriptions, getTransacti
 /**
  * Preloads the big API lists into the server cache, so Subscriptions, Transactions and
  * Payment Recovery open instantly. Renders nothing; wrap it in <Suspense fallback={null}>.
- *
- * TODO (login): there is no login yet, so this runs when any dashboard page opens.
- * Once login exists, render it only for a signed-in user (or call it right after sign-in).
+ * Only mounted from the signed-in dashboard layout.
  * Errors are ignored here; each page shows its own error card when it loads the data.
  */
 export async function DataWarmup() {

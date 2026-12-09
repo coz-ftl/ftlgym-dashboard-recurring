@@ -7,6 +7,8 @@ import { useLinkStatus } from "next/link";
 export const DATA_REFRESH_EVENT = "ftl-data-refresh-started";
 /** Dispatched on `window` with detail = true/false while a sidebar link navigation is pending. */
 export const NAV_PENDING_EVENT = "ftl-nav-pending";
+/** Set before navigating from login so the dashboard progress bar picks up the in-flight refresh. */
+export const PENDING_DATA_REFRESH_KEY = "ftl-pending-data-refresh";
 
 const POLL_MS = 500;
 /** Keep checking this long after the last sign of data loading, in case a load starts a moment later. */
@@ -123,6 +125,17 @@ export function TopProgressBar() {
   useEffect(() => {
     const onRefresh = () => setRestart((n) => n + 1);
     window.addEventListener(DATA_REFRESH_EVENT, onRefresh);
+
+    // Login starts refresh before this bar mounts; pick it up via sessionStorage.
+    try {
+      if (sessionStorage.getItem(PENDING_DATA_REFRESH_KEY) === "1") {
+        sessionStorage.removeItem(PENDING_DATA_REFRESH_KEY);
+        setRestart((n) => n + 1);
+      }
+    } catch {
+      // sessionStorage may be unavailable
+    }
+
     return () => window.removeEventListener(DATA_REFRESH_EVENT, onRefresh);
   }, []);
 

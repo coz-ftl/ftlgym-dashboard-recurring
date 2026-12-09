@@ -4,6 +4,8 @@ import { usePathname } from "next/navigation";
 import { Fragment, Suspense } from "react";
 import { MenuIcon } from "@/components/icons";
 import { matchPath, subscriptionDetail } from "@/config/navigation";
+import { UserMenu, userMenuProps } from "@/features/auth/components/UserMenu";
+import type { AuthUser } from "@/lib/auth/types";
 import { MemberSearch } from "./MemberSearch";
 import { RefreshDataButton } from "./RefreshDataButton";
 
@@ -42,7 +44,7 @@ function BreadcrumbWithPath() {
   return <Breadcrumb crumbs={crumbs} />;
 }
 
-export function Topbar({ onMenu }: { onMenu: () => void }) {
+export function Topbar({ onMenu, user }: { onMenu: () => void; user: AuthUser }) {
   return (
     <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-line bg-white px-4 py-3 sm:px-8">
       <div className="flex min-w-0 items-center gap-3">
@@ -64,18 +66,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
 
         <RefreshDataButton />
 
-        <div className="flex items-center gap-2 pl-1">
-          <span
-            aria-hidden="true"
-            className="flex size-8 items-center justify-center rounded-full bg-blue-50 text-xs font-bold text-blue-600"
-          >
-            RK
-          </span>
-          <div className="flex flex-col leading-4">
-            <span className="text-[13px] font-semibold">Rina K.</span>
-            <span className="text-[11px] text-slate">Management</span>
-          </div>
-        </div>
+        <UserMenu {...userMenuProps(user)} />
       </div>
     </header>
   );
