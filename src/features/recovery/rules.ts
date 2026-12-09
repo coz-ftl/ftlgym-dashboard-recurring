@@ -4,6 +4,8 @@
  */
 
 export const RECOVERY_RULES_STORAGE_KEY = "ftl-autopay-recovery-rules";
+/** Configured row id in param_recurring_recovery_rules (for update approvals). */
+export const RECOVERY_RULES_TABLE_ID_KEY = "ftl-autopay-recovery-rules-table-id";
 
 export type RecoveryRules = {
   /** Membership stays active while the member fixes the payment. */
@@ -21,8 +23,6 @@ export type RecoveryRules = {
    */
   retrySchedule: number[];
   retryTime: string; // "09:00 WIB"
-  tryBackupCard: boolean;
-  stopOnHardDecline: boolean;
 };
 
 export const DEFAULT_RECOVERY_RULES: RecoveryRules = {
@@ -32,8 +32,6 @@ export const DEFAULT_RECOVERY_RULES: RecoveryRules = {
   autoRetry: true,
   retrySchedule: [1, 7, 14, 25],
   retryTime: "09:00 WIB",
-  tryBackupCard: false,
-  stopOnHardDecline: true,
 };
 
 /** Automatic retries only (excludes the first billing-run attempt). */
@@ -85,6 +83,25 @@ export function graceDeadlineForMonth(yearMonth: string, rules: RecoveryRules = 
   return `${yearMonth}-${day}`;
 }
 
+function parseLocalRetrySchedule(value: unknown): number[] {
+  if (Array.isArray(value) && value.length > 0) {
+    const days = value.map(Number).filter((n) => Number.isFinite(n) && n >= 1 && n <= 31);
+    if (days.length > 0) return days;
+  }
+  if (typeof value === "string" && value.trim()) {
+    try {
+      return parseLocalRetrySchedule(JSON.parse(value));
+    } catch {
+      const days = value
+        .split(/[·,]/)
+        .map((part) => Number(part.trim()))
+        .filter((n) => Number.isFinite(n) && n >= 1 && n <= 31);
+      if (days.length > 0) return days;
+    }
+  }
+  return DEFAULT_RECOVERY_RULES.retrySchedule;
+}
+
 export function loadRecoveryRules(): RecoveryRules {
   if (typeof window === "undefined") return DEFAULT_RECOVERY_RULES;
   try {
@@ -98,10 +115,7 @@ export function loadRecoveryRules(): RecoveryRules {
     ) as RecoveryRules;
     return {
       ...rules,
-      retrySchedule:
-        Array.isArray(parsed.retrySchedule) && parsed.retrySchedule.length > 0
-          ? parsed.retrySchedule.map(Number)
-          : DEFAULT_RECOVERY_RULES.retrySchedule,
+      retrySchedule: parseLocalRetrySchedule(parsed.retrySchedule),
     };
   } catch {
     return DEFAULT_RECOVERY_RULES;
@@ -113,6 +127,24 @@ export function saveRecoveryRules(rules: RecoveryRules): void {
   window.localStorage.setItem(RECOVERY_RULES_STORAGE_KEY, JSON.stringify(rules));
   // Same-tab listeners (Payment Recovery) do not get the storage event, so we notify them.
   window.dispatchEvent(new Event("ftl-recovery-rules-changed"));
+}
+
+export function loadRecoveryRulesTableId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(RECOVERY_RULES_TABLE_ID_KEY);
+    const id = (raw ?? "").trim();
+    return id || null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveRecoveryRulesTableId(tableId: string): void {
+  if (typeof window === "undefined") return;
+  const id = tableId.trim();
+  if (!id) return;
+  window.localStorage.setItem(RECOVERY_RULES_TABLE_ID_KEY, id);
 }
 
 /** Example timeline for the rules page (May payment that fails on the 25 Apr run). */

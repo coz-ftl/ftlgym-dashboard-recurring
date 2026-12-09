@@ -1,14 +1,24 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { formatRupiah } from "@/features/dashboard/format";
 import { RecoveryToast } from "@/features/recovery/components/RecoveryToast";
 import { RuleSection, selectRow, toggleRow, type RuleRow } from "@/features/recovery/components/rules/RuleSection";
 import { SaveRulesModal, type RuleChange } from "@/features/recovery/components/rules/SaveRulesModal";
 import {
+  loadConfiguredPriceProtectionAction,
+  loadPendingPriceProtectionApprovalAction,
+  submitPriceProtectionApprovalAction,
+} from "../approvalActions";
+import {
   DEFAULT_PRICE_PROTECTION_SETTINGS,
   loadPriceProtectionSettings,
+  loadPriceProtectionTableId,
+  PRICE_PROTECTION_DURATION_MONTHS,
   savePriceProtectionSettings,
+  savePriceProtectionTableId,
   type PriceProtectionSettings,
 } from "../rules";
 
@@ -18,31 +28,23 @@ function sameSettings(a: PriceProtectionSettings, b: PriceProtectionSettings): b
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Diff between saved and draft settings, for the save dialog. Rules marked "Director approval" need approval. */
+/** Diff between saved and draft settings, for the save dialog. */
 function buildChanges(saved: PriceProtectionSettings, draft: PriceProtectionSettings): RuleChange[] {
   const changes: RuleChange[] = [];
-  const push = (label: string, from: boolean, to: boolean, needsApproval: boolean) => {
-    if (from !== to) changes.push({ label, from: onOff(from), to: onOff(to), needsApproval });
+  const push = (label: string, from: boolean, to: boolean) => {
+    if (from !== to) changes.push({ label, from: onOff(from), to: onOff(to), needsApproval: true });
   };
 
-  push("Protection Rules · Enable price protection", saved.protectionEnabled, draft.protectionEnabled, true);
-  push(
-    "Payment Problems · Preserve protection during grace period",
-    saved.preserveDuringGrace,
-    draft.preserveDuringGrace,
-    false,
-  );
+  push("Protection Rules · Enable price protection", saved.protectionEnabled, draft.protectionEnabled);
   push(
     "Admin Overrides · Allow protection extension requests",
     saved.extensionRequests,
     draft.extensionRequests,
-    true,
   );
   push(
     "Admin Overrides · Allow monthly price override requests",
     saved.priceOverrideRequests,
     draft.priceOverrideRequests,
-    true,
   );
 
   return changes;
@@ -58,35 +60,77 @@ const MARKER_POSITION = "19%";
 
 /**
  * Price Protection editor.
- * Draft edits stay local until Save; confirmed settings are written to localStorage until an API exists.
+ * Saves submit Approvals against param_recurring_price_protection.
  */
 export function PriceProtectionView() {
+  const router = useRouter();
   const [saved, setSaved] = useState<PriceProtectionSettings>(DEFAULT_PRICE_PROTECTION_SETTINGS);
   const [draft, setDraft] = useState<PriceProtectionSettings>(DEFAULT_PRICE_PROTECTION_SETTINGS);
+  const [tableId, setTableId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [reason, setReason] = useState("");
-  const [toast, setToast] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<{ message: string; tone?: "success" | "error" | "warning" } | null>(
+    null,
+  );
+  const [pendingApproval, setPendingApproval] = useState<{ approvalId: string } | null>(null);
 
-  // localStorage only exists in the browser, so the saved settings load after the first render.
+  async function refreshPending() {
+    const pending = await loadPendingPriceProtectionApprovalAction();
+    if (!pending.ok) {
+      setPendingApproval(null);
+      return;
+    }
+    if (pending.tableId) {
+      savePriceProtectionTableId(pending.tableId);
+      setTableId(pending.tableId);
+    }
+    if (pending.pending && pending.approvalId) {
+      setPendingApproval({ approvalId: pending.approvalId });
+    } else {
+      setPendingApproval(null);
+    }
+  }
+
   useEffect(() => {
-    const loaded = loadPriceProtectionSettings();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSaved(loaded);
-    setDraft(loaded);
-    setReady(true);
+    async function boot() {
+      const local = loadPriceProtectionSettings();
+      const localTableId = loadPriceProtectionTableId();
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSaved(local);
+      setDraft(local);
+      setTableId(localTableId);
+
+      const configured = await loadConfiguredPriceProtectionAction(localTableId ?? undefined);
+      if (configured.ok && configured.found) {
+        setSaved(configured.settings);
+        setDraft(configured.settings);
+        setTableId(configured.tableId);
+        savePriceProtectionSettings(configured.settings);
+        savePriceProtectionTableId(configured.tableId);
+      } else if (!configured.ok) {
+        setToast({ message: configured.message, tone: "error" });
+      }
+
+      setReady(true);
+      await refreshPending();
+    }
+    void boot();
   }, []);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 3000);
+    const timer = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(timer);
   }, [toast]);
 
   const dirty = ready && !sameSettings(saved, draft);
   const changes = useMemo(() => buildChanges(saved, draft), [saved, draft]);
+  const lockedByPending = Boolean(pendingApproval);
 
   function patch(partial: Partial<PriceProtectionSettings>) {
+    if (lockedByPending) return;
     setDraft((prev) => ({ ...prev, ...partial }));
   }
 
@@ -94,21 +138,39 @@ export function PriceProtectionView() {
     setDraft(saved);
   }
 
-  function confirmSave() {
-    const needsApproval = changes.some((c) => c.needsApproval);
-    if (needsApproval) {
-      // Prototype: the approval path clears the draft and leaves the saved settings active.
-      setDraft(saved);
-      setModalOpen(false);
-      setReason("");
-      setToast("Sent to Director approval. Current rules stay active.");
+  async function confirmSave() {
+    if (saving) return;
+
+    setSaving(true);
+    const result = await submitPriceProtectionApprovalAction(saved, draft, {
+      tableId: tableId ?? undefined,
+      note: reason.trim(),
+    });
+    setSaving(false);
+
+    if (!result.ok) {
+      setToast({ message: result.message, tone: "error" });
       return;
     }
-    savePriceProtectionSettings(draft);
-    setSaved(draft);
+
+    setDraft(saved);
     setModalOpen(false);
     setReason("");
-    setToast("Price protection rules saved.");
+    await refreshPending();
+
+    if (result.approvalId) {
+      router.push(`/approvals?focus=${encodeURIComponent(result.approvalId)}`);
+      return;
+    }
+
+    setToast({
+      message: result.alreadyPending
+        ? "Price Protection already has a pending approval. Open Approvals to review it."
+        : result.mode === "insert"
+          ? "Sent to Approvals (insert). Current rules stay active."
+          : "Sent to Approvals. Current rules stay active.",
+      tone: result.alreadyPending ? "warning" : "success",
+    });
   }
 
   const protectionRows: RuleRow[] = [
@@ -117,15 +179,19 @@ export function PriceProtectionView() {
       label: "Enable price protection",
       description: "AutoPay members keep their agreed monthly price.",
       value: draft.protectionEnabled,
-      lock: "Director approval",
       onChange: (protectionEnabled) => patch({ protectionEnabled }),
     }),
     selectRow({
       id: "duration",
       label: "Protection duration",
-      description: "Price held for 36 months. Separate from the 4-month minimum commitment.",
-      value: "36 months",
-      options: [{ value: "36 months", label: "36 months" }],
+      description: `Price held for ${PRICE_PROTECTION_DURATION_MONTHS} months. Separate from the 4-month minimum commitment.`,
+      value: String(PRICE_PROTECTION_DURATION_MONTHS),
+      options: [
+        {
+          value: String(PRICE_PROTECTION_DURATION_MONTHS),
+          label: `${PRICE_PROTECTION_DURATION_MONTHS} months`,
+        },
+      ],
       tag: "A6",
       disabled: true,
       onChange: noop,
@@ -150,65 +216,12 @@ export function PriceProtectionView() {
     }),
   ];
 
-  const paymentRows: RuleRow[] = [
-    toggleRow({
-      id: "grace",
-      label: "Preserve protection during grace period",
-      description: "Price stays protected during the 7-day grace period.",
-      value: draft.preserveDuringGrace,
-      tag: "A3",
-      onChange: (preserveDuringGrace) => patch({ preserveDuringGrace }),
-    }),
-    selectRow({
-      id: "after-suspension",
-      label: "Protection after suspension",
-      description: "Applies when the original subscription is recovered by paying.",
-      value: "Kept if recovered within 30 days",
-      options: [{ value: "Kept if recovered within 30 days", label: "Kept if recovered within 30 days" }],
-      tag: "A4",
-      disabled: true,
-      onChange: noop,
-    }),
-  ];
-
-  const cancellationRows: RuleRow[] = [
-    selectRow({
-      id: "after-cancel",
-      label: "Protection after cancellation",
-      description: "Shown to the member before they confirm (M21).",
-      value: "Ends when AutoPay is turned off",
-      options: [{ value: "Ends when AutoPay is turned off", label: "Ends when AutoPay is turned off" }],
-      tag: "A7",
-      disabled: true,
-      onChange: noop,
-    }),
-    selectRow({
-      id: "rejoin",
-      label: "Rejoin price rule",
-      description: "Price used when a former AutoPay member rejoins.",
-      value: "Latest list price at rejoin",
-      options: [{ value: "Latest list price at rejoin", label: "Latest list price at rejoin" }],
-      disabled: true,
-      onChange: noop,
-    }),
-    toggleRow({
-      id: "warn",
-      label: "Warn before protection is lost",
-      description: "Turn-off screen must show the protected price and end date. Always on.",
-      value: true,
-      lock: "Required",
-      disabled: true,
-      onChange: noop,
-    }),
-  ];
-
   const adminRows: RuleRow[] = [
     toggleRow({
       id: "extension",
       label: "Allow protection extension requests",
       description: "Management can request extra months for a member.",
       value: draft.extensionRequests,
-      lock: "Director approval",
       onChange: (extensionRequests) => patch({ extensionRequests }),
     }),
     toggleRow({
@@ -216,7 +229,6 @@ export function PriceProtectionView() {
       label: "Allow monthly price override requests",
       description: "Individual price changes for one member.",
       value: draft.priceOverrideRequests,
-      lock: "Director approval",
       onChange: (priceOverrideRequests) => patch({ priceOverrideRequests }),
     }),
   ];
@@ -231,21 +243,48 @@ export function PriceProtectionView() {
         )}
         <button
           type="button"
-          disabled={!dirty}
+          disabled={!dirty || lockedByPending}
           onClick={discard}
           className="h-10 rounded-lg border border-field-border bg-white px-3.5 text-sm font-semibold text-heading hover:bg-field-bg disabled:cursor-default disabled:opacity-45 disabled:hover:bg-white"
         >
           Discard
         </button>
-        <button
-          type="button"
-          disabled={!dirty}
-          onClick={() => setModalOpen(true)}
-          className="h-10 rounded-lg border-0 bg-blue-600 px-4 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-default disabled:opacity-45"
-        >
-          Save changes
-        </button>
+        {lockedByPending ? (
+          <Link
+            href={`/approvals?focus=${encodeURIComponent(pendingApproval!.approvalId)}`}
+            className="inline-flex h-10 items-center rounded-lg border-0 bg-blue-600 px-4 text-sm font-semibold text-white no-underline hover:opacity-95"
+          >
+            Open Approvals
+          </Link>
+        ) : (
+          <button
+            type="button"
+            disabled={!dirty}
+            onClick={() => setModalOpen(true)}
+            className="h-10 rounded-lg border-0 bg-blue-600 px-4 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-default disabled:opacity-45"
+          >
+            Save changes
+          </button>
+        )}
       </div>
+
+      {pendingApproval && (
+        <div
+          role="note"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-warning/30 bg-warning-bg px-4 py-3 text-[13px] leading-5 text-warning"
+        >
+          <span>
+            <strong>Waiting in Approvals.</strong> Price protection changes are pending. Current rules stay
+            active.
+          </span>
+          <Link
+            href={`/approvals?focus=${encodeURIComponent(pendingApproval.approvalId)}`}
+            className="inline-flex h-9 items-center rounded-lg border border-warning/40 bg-white px-3 text-[13px] font-semibold text-heading no-underline hover:bg-field-bg"
+          >
+            Review in Approvals
+          </Link>
+        </div>
+      )}
 
       <section
         aria-label="Protection preview"
@@ -263,7 +302,7 @@ export function PriceProtectionView() {
           </div>
           <div className="flex flex-col gap-1 rounded-[10px] bg-canvas p-3.5">
             <span className="text-xs text-slate">Price protection</span>
-            <span className="text-xl font-extrabold">36 months</span>
+            <span className="text-xl font-extrabold">{PRICE_PROTECTION_DURATION_MONTHS} months</span>
           </div>
           <div className="flex flex-col gap-1 rounded-[10px] bg-canvas p-3.5">
             <span className="text-xs text-slate">Protection starts</span>
@@ -308,17 +347,6 @@ export function PriceProtectionView() {
           rows={protectionRows}
         />
         <RuleSection
-          title="Payment Problems"
-          description="Effect of failed payments on the protected price."
-          rows={paymentRows}
-        />
-        <RuleSection
-          title="Cancellation and Rejoin"
-          description="Effect of turning off AutoPay."
-          tag="A7 · Needs business approval"
-          rows={cancellationRows}
-        />
-        <RuleSection
           title="Admin Overrides"
           description="Exceptions handled through Approvals (B17)."
           rows={adminRows}
@@ -332,14 +360,15 @@ export function PriceProtectionView() {
           note="Applies to new AutoPay subscriptions. Members who already have a protected price keep their current terms."
           approvalNote={
             <>
-              Price protection changes need <strong>Director approval</strong>. Current rules stay active until
-              approved.
+              Changes go to <strong>Approvals</strong>. Current rules stay active until approved.
             </>
           }
           changes={changes}
           reason={reason}
+          busy={saving}
           onReasonChange={setReason}
           onCancel={() => {
+            if (saving) return;
             setModalOpen(false);
             setReason("");
           }}
@@ -347,7 +376,7 @@ export function PriceProtectionView() {
         />
       )}
 
-      <RecoveryToast message={toast} />
+      {toast && <RecoveryToast message={toast.message} tone={toast.tone} />}
     </div>
   );
 }

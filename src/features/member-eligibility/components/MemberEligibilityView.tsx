@@ -1,13 +1,22 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { RecoveryToast } from "@/features/recovery/components/RecoveryToast";
 import { RuleSection, selectRow, toggleRow, type RuleRow } from "@/features/recovery/components/rules/RuleSection";
 import { SaveRulesModal, type RuleChange } from "@/features/recovery/components/rules/SaveRulesModal";
 import {
+  loadConfiguredMemberEligibilityAction,
+  loadPendingMemberEligibilityApprovalAction,
+  submitMemberEligibilityApprovalAction,
+} from "../approvalActions";
+import {
   DEFAULT_ELIGIBILITY_SETTINGS,
   loadEligibilitySettings,
+  loadEligibilityTableId,
   saveEligibilitySettings,
+  saveEligibilityTableId,
   type EligibilitySettings,
 } from "../rules";
 
@@ -17,42 +26,23 @@ function sameSettings(a: EligibilitySettings, b: EligibilitySettings): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Diff between saved and draft settings, for the save dialog. Registration rules need Management approval. */
+/** Diff between saved and draft settings, for the save dialog. */
 function buildChanges(saved: EligibilitySettings, draft: EligibilitySettings): RuleChange[] {
   const changes: RuleChange[] = [];
-  const push = (label: string, from: boolean, to: boolean, needsApproval: boolean) => {
-    if (from !== to) changes.push({ label, from: onOff(from), to: onOff(to), needsApproval });
+  const push = (label: string, from: boolean, to: boolean) => {
+    if (from !== to) changes.push({ label, from: onOff(from), to: onOff(to), needsApproval: true });
   };
 
-  push("New Members · Registration eligibility", saved.newRegistration, draft.newRegistration, true);
-  push(
-    "New Members · Outstanding payment restriction",
-    saved.newOutstandingBlock,
-    draft.newOutstandingBlock,
-    false,
-  );
+  push("New Members · Registration eligibility", saved.newRegistration, draft.newRegistration);
   push(
     "Existing Active Members · Registration eligibility",
     saved.existingRegistration,
     draft.existingRegistration,
-    true,
   );
-  push(
-    "Existing Active Members · Outstanding payment restriction",
-    saved.existingOutstandingBlock,
-    draft.existingOutstandingBlock,
-    false,
-  );
-  push("Former Members · Registration eligibility", saved.formerRegistration, draft.formerRegistration, true);
-  push(
-    "Former Members · Outstanding payment restriction",
-    saved.formerOutstandingBlock,
-    draft.formerOutstandingBlock,
-    false,
-  );
-  push("Shared Checks · Duplicate account check", saved.duplicateCheck, draft.duplicateCheck, false);
-  push("Shared Checks · Blacklist check", saved.blacklistCheck, draft.blacklistCheck, false);
-  push("Shared Checks · ID verification for new members", saved.idVerification, draft.idVerification, false);
+  push("Former Members · Registration eligibility", saved.formerRegistration, draft.formerRegistration);
+  push("Shared Checks · Duplicate account check", saved.duplicateCheck, draft.duplicateCheck);
+  push("Shared Checks · Blacklist check", saved.blacklistCheck, draft.blacklistCheck);
+  push("Shared Checks · ID verification for new members", saved.idVerification, draft.idVerification);
 
   return changes;
 }
@@ -64,7 +54,6 @@ const newRows = (draft: EligibilitySettings, patch: (p: Partial<EligibilitySetti
     label: "Registration eligibility",
     description: "Allow new sign-ups through Monthly AutoPay in the Stride App.",
     value: draft.newRegistration,
-    lock: "Management approval",
     onChange: (newRegistration) => patch({ newRegistration }),
   }),
   selectRow({
@@ -95,13 +84,6 @@ const newRows = (draft: EligibilitySettings, patch: (p: Partial<EligibilitySetti
     disabled: true,
     onChange: () => {},
   }),
-  toggleRow({
-    id: "new-outstanding",
-    label: "Outstanding payment restriction",
-    description: "Block sign-up if the same KTP/passport has unpaid invoices on an old account.",
-    value: draft.newOutstandingBlock,
-    onChange: (newOutstandingBlock) => patch({ newOutstandingBlock }),
-  }),
 ];
 
 const existingRows = (
@@ -113,7 +95,6 @@ const existingRows = (
     label: "Registration eligibility",
     description: "Allow active members to switch to AutoPay.",
     value: draft.existingRegistration,
-    lock: "Management approval",
     onChange: (existingRegistration) => patch({ existingRegistration }),
   }),
   selectRow({
@@ -153,13 +134,6 @@ const existingRows = (
     disabled: true,
     onChange: () => {},
   }),
-  toggleRow({
-    id: "existing-outstanding",
-    label: "Outstanding payment restriction",
-    description: "Unpaid invoices must be settled before switching.",
-    value: draft.existingOutstandingBlock,
-    onChange: (existingOutstandingBlock) => patch({ existingOutstandingBlock }),
-  }),
 ];
 
 const formerRows = (draft: EligibilitySettings, patch: (p: Partial<EligibilitySettings>) => void): RuleRow[] => [
@@ -168,7 +142,6 @@ const formerRows = (draft: EligibilitySettings, patch: (p: Partial<EligibilitySe
     label: "Registration eligibility",
     description: "Allow former members to rejoin through AutoPay.",
     value: draft.formerRegistration,
-    lock: "Management approval",
     onChange: (formerRegistration) => patch({ formerRegistration }),
   }),
   selectRow({
@@ -206,13 +179,6 @@ const formerRows = (draft: EligibilitySettings, patch: (p: Partial<EligibilitySe
     options: [{ value: "Immediately after payment", label: "Immediately after payment" }],
     disabled: true,
     onChange: () => {},
-  }),
-  toggleRow({
-    id: "former-outstanding",
-    label: "Outstanding payment restriction",
-    description: "Balance from the previous membership must be settled first.",
-    value: draft.formerOutstandingBlock,
-    onChange: (formerOutstandingBlock) => patch({ formerOutstandingBlock }),
   }),
 ];
 
@@ -258,35 +224,77 @@ const DETECTION_STEPS = [
 
 /**
  * Member Eligibility editor.
- * Draft edits stay local until Save; confirmed settings are written to localStorage until an API exists.
+ * Saves submit Approvals against param_recurring_member_eligibility.
  */
 export function MemberEligibilityView() {
+  const router = useRouter();
   const [saved, setSaved] = useState<EligibilitySettings>(DEFAULT_ELIGIBILITY_SETTINGS);
   const [draft, setDraft] = useState<EligibilitySettings>(DEFAULT_ELIGIBILITY_SETTINGS);
+  const [tableId, setTableId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [reason, setReason] = useState("");
-  const [toast, setToast] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<{ message: string; tone?: "success" | "error" | "warning" } | null>(
+    null,
+  );
+  const [pendingApproval, setPendingApproval] = useState<{ approvalId: string } | null>(null);
 
-  // localStorage only exists in the browser, so the saved settings load after the first render.
+  async function refreshPending() {
+    const pending = await loadPendingMemberEligibilityApprovalAction();
+    if (!pending.ok) {
+      setPendingApproval(null);
+      return;
+    }
+    if (pending.tableId) {
+      saveEligibilityTableId(pending.tableId);
+      setTableId(pending.tableId);
+    }
+    if (pending.pending && pending.approvalId) {
+      setPendingApproval({ approvalId: pending.approvalId });
+    } else {
+      setPendingApproval(null);
+    }
+  }
+
   useEffect(() => {
-    const loaded = loadEligibilitySettings();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSaved(loaded);
-    setDraft(loaded);
-    setReady(true);
+    async function boot() {
+      const local = loadEligibilitySettings();
+      const localTableId = loadEligibilityTableId();
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSaved(local);
+      setDraft(local);
+      setTableId(localTableId);
+
+      const configured = await loadConfiguredMemberEligibilityAction(localTableId ?? undefined);
+      if (configured.ok && configured.found) {
+        setSaved(configured.settings);
+        setDraft(configured.settings);
+        setTableId(configured.tableId);
+        saveEligibilitySettings(configured.settings);
+        saveEligibilityTableId(configured.tableId);
+      } else if (!configured.ok) {
+        setToast({ message: configured.message, tone: "error" });
+      }
+
+      setReady(true);
+      await refreshPending();
+    }
+    void boot();
   }, []);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 3000);
+    const timer = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(timer);
   }, [toast]);
 
   const dirty = ready && !sameSettings(saved, draft);
   const changes = useMemo(() => buildChanges(saved, draft), [saved, draft]);
+  const lockedByPending = Boolean(pendingApproval);
 
   function patch(partial: Partial<EligibilitySettings>) {
+    if (lockedByPending) return;
     setDraft((prev) => ({ ...prev, ...partial }));
   }
 
@@ -294,21 +302,39 @@ export function MemberEligibilityView() {
     setDraft(saved);
   }
 
-  function confirmSave() {
-    const needsApproval = changes.some((c) => c.needsApproval);
-    if (needsApproval) {
-      // Prototype: the approval path clears the draft and leaves the saved settings active.
-      setDraft(saved);
-      setModalOpen(false);
-      setReason("");
-      setToast("Sent to Management approval. Current rules stay active.");
+  async function confirmSave() {
+    if (saving) return;
+
+    setSaving(true);
+    const result = await submitMemberEligibilityApprovalAction(saved, draft, {
+      tableId: tableId ?? undefined,
+      note: reason.trim(),
+    });
+    setSaving(false);
+
+    if (!result.ok) {
+      setToast({ message: result.message, tone: "error" });
       return;
     }
-    saveEligibilitySettings(draft);
-    setSaved(draft);
+
+    setDraft(saved);
     setModalOpen(false);
     setReason("");
-    setToast("Eligibility rules saved.");
+    await refreshPending();
+
+    if (result.approvalId) {
+      router.push(`/approvals?focus=${encodeURIComponent(result.approvalId)}`);
+      return;
+    }
+
+    setToast({
+      message: result.alreadyPending
+        ? "Member Eligibility already has a pending approval. Open Approvals to review it."
+        : result.mode === "insert"
+          ? "Sent to Approvals (insert). Current rules stay active."
+          : "Sent to Approvals. Current rules stay active.",
+      tone: result.alreadyPending ? "warning" : "success",
+    });
   }
 
   return (
@@ -321,21 +347,48 @@ export function MemberEligibilityView() {
         )}
         <button
           type="button"
-          disabled={!dirty}
+          disabled={!dirty || lockedByPending}
           onClick={discard}
           className="h-10 rounded-lg border border-field-border bg-white px-3.5 text-sm font-semibold text-heading hover:bg-field-bg disabled:cursor-default disabled:opacity-45 disabled:hover:bg-white"
         >
           Discard
         </button>
-        <button
-          type="button"
-          disabled={!dirty}
-          onClick={() => setModalOpen(true)}
-          className="h-10 rounded-lg border-0 bg-blue-600 px-4 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-default disabled:opacity-45"
-        >
-          Save changes
-        </button>
+        {lockedByPending ? (
+          <Link
+            href={`/approvals?focus=${encodeURIComponent(pendingApproval!.approvalId)}`}
+            className="inline-flex h-10 items-center rounded-lg border-0 bg-blue-600 px-4 text-sm font-semibold text-white no-underline hover:opacity-95"
+          >
+            Open Approvals
+          </Link>
+        ) : (
+          <button
+            type="button"
+            disabled={!dirty}
+            onClick={() => setModalOpen(true)}
+            className="h-10 rounded-lg border-0 bg-blue-600 px-4 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-default disabled:opacity-45"
+          >
+            Save changes
+          </button>
+        )}
       </div>
+
+      {pendingApproval && (
+        <div
+          role="note"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-warning/30 bg-warning-bg px-4 py-3 text-[13px] leading-5 text-warning"
+        >
+          <span>
+            <strong>Waiting in Approvals.</strong> Member eligibility changes are pending. Current rules stay
+            active.
+          </span>
+          <Link
+            href={`/approvals?focus=${encodeURIComponent(pendingApproval.approvalId)}`}
+            className="inline-flex h-9 items-center rounded-lg border border-warning/40 bg-white px-3 text-[13px] font-semibold text-heading no-underline hover:bg-field-bg"
+          >
+            Review in Approvals
+          </Link>
+        </div>
+      )}
 
       <section
         aria-label="Member detection"
@@ -389,17 +442,18 @@ export function MemberEligibilityView() {
         <SaveRulesModal
           idPrefix="member-eligibility"
           title="Save eligibility changes?"
-          note="Applies to new AutoPay sign-ups after saving. Members already on AutoPay are not affected."
+          note="Applies to new AutoPay sign-ups after approval. Members already on AutoPay are not affected."
           approvalNote={
             <>
-              Opening or closing a member path needs <strong>Management approval</strong>. Current rules stay active
-              until approved.
+              Changes go to <strong>Approvals</strong>. Current rules stay active until approved.
             </>
           }
           changes={changes}
           reason={reason}
+          busy={saving}
           onReasonChange={setReason}
           onCancel={() => {
+            if (saving) return;
             setModalOpen(false);
             setReason("");
           }}
@@ -407,7 +461,7 @@ export function MemberEligibilityView() {
         />
       )}
 
-      <RecoveryToast message={toast} />
+      {toast && <RecoveryToast message={toast.message} tone={toast.tone} />}
     </div>
   );
 }

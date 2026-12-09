@@ -13,6 +13,8 @@ type Props = {
   onChange: (range: MonthRange) => void;
   /** Quick choices shown beside the month grid. */
   presets?: MonthRangePreset[];
+  /** When true, one click selects that month only (from === to). */
+  singleMonth?: boolean;
 };
 
 // Written out by hand so the server and the browser always print the same text.
@@ -48,14 +50,14 @@ const arrowButton =
   "flex size-8 items-center justify-center rounded-lg border border-field-border bg-white text-heading hover:bg-field-bg";
 
 /**
- * Pick a range of months: open the panel, choose the first month, then the last month.
+ * Pick months: open the panel and choose a range (or a single month when `singleMonth`).
  * Use the arrows to change year, or a preset for the usual ranges.
  */
-export function MonthRangePicker({ label, value, onChange, presets = [] }: Props) {
+export function MonthRangePicker({ label, value, onChange, presets = [], singleMonth = false }: Props) {
   const [open, setOpen] = useState(false);
   /** The year whose months are shown in the grid. */
   const [year, setYear] = useState(() => Number(value.from.slice(0, 4)));
-  /** First month clicked while the user is choosing the last one. */
+  /** First month clicked while the user is choosing the last one (range mode only). */
   const [anchor, setAnchor] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -94,13 +96,22 @@ export function MonthRangePicker({ label, value, onChange, presets = [] }: Props
   }
 
   function apply(range: MonthRange) {
-    onChange(range);
+    const next = singleMonth
+      ? { from: range.from, to: range.from }
+      : range.from <= range.to
+        ? range
+        : { from: range.to, to: range.from };
+    onChange(next);
     setOpen(false);
     setAnchor(null);
     setHover(null);
   }
 
   function pick(key: string) {
+    if (singleMonth) {
+      apply({ from: key, to: key });
+      return;
+    }
     if (anchor === null) {
       setAnchor(key);
       return;
@@ -109,8 +120,9 @@ export function MonthRangePicker({ label, value, onChange, presets = [] }: Props
   }
 
   // While choosing the last month, preview the range under the pointer.
-  const preview: MonthRange =
-    anchor === null
+  const preview: MonthRange = singleMonth
+    ? value
+    : anchor === null
       ? value
       : { from: hover && hover < anchor ? hover : anchor, to: hover && hover > anchor ? hover : anchor };
 
@@ -222,9 +234,11 @@ export function MonthRangePicker({ label, value, onChange, presets = [] }: Props
             </div>
 
             <p className="m-0 text-xs leading-[18px] text-slate">
-              {anchor === null
-                ? "Pick the first month, then the last month."
-                : `From ${monthLabel(anchor)}. Now pick the last month.`}
+              {singleMonth
+                ? "Pick one month."
+                : anchor === null
+                  ? "Pick the first month, then the last month."
+                  : `From ${monthLabel(anchor)}. Now pick the last month.`}
             </p>
           </div>
         </div>

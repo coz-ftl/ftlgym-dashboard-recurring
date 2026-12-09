@@ -14,28 +14,30 @@ export const TREND_MONTHS = 6;
 
 // ----- What the API sends -----
 
+export type BadgeMetric = {
+  count: number;
+  amount: number;
+};
+
 export type BadgeItem = {
   month: string; // "2026-01"
   year: number;
   month_label: string; // "Jan 2026"
-  club_id: number; // 0 = no club
+  club_id: number; // 0 = no club / unknown
   club: string; // "" for club_id 0
-  potensi: number; // expected amount, Rupiah
-  terbayar: number; // collected, Rupiah
-  gagalTerbayar: number; // failed, Rupiah
-  memberAktif: number;
-  memberGagalTarik: number;
-  termination: number;
+  active: BadgeMetric;
+  paid: BadgeMetric;
+  failed: BadgeMetric;
+  freeze: BadgeMetric;
+  terminate: BadgeMetric;
 };
 
 export type BadgeTotals = {
-  potensi: number;
-  terbayar: number;
-  gagalTerbayar: number;
-  /** Unique members for the whole period. Not the sum of the rows. */
-  memberAktif: number;
-  memberGagalTarik: number;
-  termination: number;
+  active: BadgeMetric;
+  paid: BadgeMetric;
+  failed: BadgeMetric;
+  freeze: BadgeMetric;
+  terminate: BadgeMetric;
 };
 
 export type BadgesBreakdown = {
@@ -50,15 +52,26 @@ export type MonthlyPoint = {
   month: string;
   /** "2026-07" */
   monthKey: string;
-  /** Expected amount for the month, Rupiah. */
+  /** Billing volume for the month (paid + failed), Rupiah. */
   expected: number;
   /** Collected amount for the month, Rupiah. */
   revenue: number;
-  /** Collected ÷ expected in %, or null when nothing was expected that month. */
+  /** Collected ÷ (paid + failed) in %, or null when nothing was billed that month. */
   successRate: number | null;
   /** True when the month is inside the selected date range (used to highlight bars). */
   inRange: boolean;
 };
+
+const EMPTY_METRIC: BadgeMetric = { count: 0, amount: 0 };
+
+function asMetric(value: unknown): BadgeMetric {
+  if (!value || typeof value !== "object") return { ...EMPTY_METRIC };
+  const row = value as Record<string, unknown>;
+  return {
+    count: Number(row.count) || 0,
+    amount: Number(row.amount) || 0,
+  };
+}
 
 /**
  * Club filter. "all" keeps every row, including club_id 0. A specific club keeps only its own rows,
@@ -104,17 +117,47 @@ function recentMonthKeys(count: number, today: string): string[] {
   );
 }
 
-type Sums = { expected: number; collected: number; failed: number };
+type MetricSums = {
+  active: BadgeMetric;
+  paid: BadgeMetric;
+  failed: BadgeMetric;
+  freeze: BadgeMetric;
+  terminate: BadgeMetric;
+};
 
-function sumRows(rows: BadgeItem[]): Sums {
-  return rows.reduce<Sums>(
+function addMetric(a: unknown, b: unknown): BadgeMetric {
+  const left = asMetric(a);
+  const right = asMetric(b);
+  return { count: left.count + right.count, amount: left.amount + right.amount };
+}
+
+function sumRows(rows: BadgeItem[]): MetricSums {
+  return rows.reduce<MetricSums>(
     (sum, row) => ({
-      expected: sum.expected + row.potensi,
-      collected: sum.collected + row.terbayar,
-      failed: sum.failed + row.gagalTerbayar,
+      active: addMetric(sum.active, row?.active),
+      paid: addMetric(sum.paid, row?.paid),
+      failed: addMetric(sum.failed, row?.failed),
+      freeze: addMetric(sum.freeze, row?.freeze),
+      terminate: addMetric(sum.terminate, row?.terminate),
     }),
-    { expected: 0, collected: 0, failed: 0 },
+    {
+      active: { ...EMPTY_METRIC },
+      paid: { ...EMPTY_METRIC },
+      failed: { ...EMPTY_METRIC },
+      freeze: { ...EMPTY_METRIC },
+      terminate: { ...EMPTY_METRIC },
+    },
   );
+}
+
+function asTotals(totals: BadgeTotals | null | undefined): BadgeTotals {
+  return {
+    active: asMetric(totals?.active),
+    paid: asMetric(totals?.paid),
+    failed: asMetric(totals?.failed),
+    freeze: asMetric(totals?.freeze),
+    terminate: asMetric(totals?.terminate),
+  };
 }
 
 /** One point per month for the two charts (the last TREND_MONTHS months, including the current one). */
@@ -127,21 +170,38 @@ export function buildMonthlyPoints(
 
   return recentMonthKeys(TREND_MONTHS, today).map((monthKey) => {
     const sums = sumRows(items.filter((i) => i.month === monthKey && matchesClub(i, filters.club)));
+    const billed = sums.paid.amount + sums.failed.amount;
     return {
       month: formatMonth(`${monthKey}-01`),
       monthKey,
-      expected: sums.expected,
-      revenue: sums.collected,
-      successRate: sums.expected > 0 ? (sums.collected / sums.expected) * 100 : null,
+      expected: billed,
+      revenue: sums.paid.amount,
+      successRate: billed > 0 ? (sums.paid.amount / billed) * 100 : null,
       inRange: selected.has(monthKey),
     };
   });
 }
 
+function metricCard(
+  id: string,
+  label: string,
+  metric: unknown,
+  tone: KpiCardData["tone"] = "neutral",
+): KpiCardData {
+  const safe = asMetric(metric);
+  return {
+    id,
+    label,
+    // Big number = count; secondary line = amount (same layout as the design card).
+    value: formatNumber(safe.count),
+    note: formatRupiah(safe.amount),
+    tone,
+  };
+}
+
 /**
- * The KPI cards. Money cards add up the months in the selected range (and the club filter).
- * Member cards use the API totals, which cover the whole period and all clubs, so they are only
- * shown when the club filter is "All clubs".
+ * The five KPI cards (Active, Paid, Failed, Freeze, Terminate).
+ * Layout: label · large count · amount underneath. Follows date range and club filters.
  */
 export function buildKpiCards(
   items: BadgeItem[],
@@ -149,23 +209,21 @@ export function buildKpiCards(
   filters: LiveFilters,
 ): KpiCardData[] {
   const selected = monthsInRange(filters.range);
-  const sums = sumRows(items.filter((i) => selected.has(i.month) && matchesClub(i, filters.club)));
-  const allClubs = filters.club === "all";
+  const safeItems = Array.isArray(items) ? items : [];
+  const filtered = safeItems.filter((i) => selected.has(i.month) && matchesClub(i, filters.club));
+  const safeTotals = asTotals(totals);
 
-  const memberCard = (id: string, label: string, value: number): KpiCardData => ({
-    id,
-    label,
-    value: allClubs ? formatNumber(value) : "—",
-    note: allClubs ? "All clubs · 2026 total" : "Shown for all clubs only",
-    tone: "neutral",
-  });
+  // Prefer API totals when showing every loaded row for all clubs (matches server totals).
+  const metrics =
+    filters.club === "all" && filtered.length === safeItems.length && safeItems.length > 0
+      ? safeTotals
+      : sumRows(filtered);
 
   return [
-    { id: "expected", label: "Expected Revenue", value: formatRupiah(sums.expected), tone: "neutral" },
-    { id: "collected", label: "Collected Payment", value: formatRupiah(sums.collected), tone: "neutral" },
-    { id: "failed", label: "Failed Payment", value: formatRupiah(sums.failed), tone: "neutral" },
-    memberCard("active-members", "Active Member", totals.memberAktif),
-    memberCard("unpaid-members", "Unpaid Member", totals.memberGagalTarik),
-    memberCard("suspended-members", "Suspended Member", totals.termination),
+    metricCard("active", "Active AutoPay members", metrics.active, "success"),
+    metricCard("paid", "Paid", metrics.paid, "success"),
+    metricCard("failed", "Failed", metrics.failed, "danger"),
+    metricCard("freeze", "Freeze", metrics.freeze, "warning"),
+    metricCard("terminate", "Terminate", metrics.terminate, "neutral"),
   ];
 }

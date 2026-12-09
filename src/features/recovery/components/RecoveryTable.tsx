@@ -157,7 +157,7 @@ function RowMenu({
               }}
               className={menuItem}
             >
-              Check payment
+              Sync payment
             </button>
           )}
           {row.actions.remind && (

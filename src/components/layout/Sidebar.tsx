@@ -52,7 +52,14 @@ function SidebarPanel({ activeId, open, onNavigate }: PanelProps) {
                   key={item.id}
                   href={item.href}
                   prefetch={false}
-                  onClick={onNavigate}
+                  onClick={() => {
+                    onNavigate();
+                    // Approvals should always re-fetch when opened from the menu
+                    // (including when already on /approvals).
+                    if (item.id === "approvals" && typeof window !== "undefined") {
+                      window.dispatchEvent(new Event("ftl:approvals-open"));
+                    }
+                  }}
                   aria-current={active ? "page" : undefined}
                   className={`flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] no-underline transition-colors ${
                     active

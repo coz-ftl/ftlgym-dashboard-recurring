@@ -1,23 +1,19 @@
 /**
  * Member eligibility settings — who can start Monthly AutoPay, by member type.
- * Saved edits are kept in localStorage until a real API exists.
+ * Local draft/saved values stay in localStorage; commits go through Approvals.
  */
 
 export const ELIGIBILITY_STORAGE_KEY = "ftl-autopay-eligibility-settings";
+/** Configured row id in param_recurring_member_eligibility (for update approvals). */
+export const ELIGIBILITY_TABLE_ID_KEY = "ftl-autopay-eligibility-table-id";
 
 export type EligibilitySettings = {
-  /** New members: allow sign-ups through AutoPay. Needs Management approval to change. */
+  /** New members: allow sign-ups through AutoPay. Goes to Approvals to change. */
   newRegistration: boolean;
-  /** New members: block sign-up if the same KTP/passport has unpaid invoices on an old account. */
-  newOutstandingBlock: boolean;
-  /** Existing active members: allow switching to AutoPay. Needs Management approval to change. */
+  /** Existing active members: allow switching to AutoPay. Goes to Approvals to change. */
   existingRegistration: boolean;
-  /** Existing active members: unpaid invoices must be settled before switching. */
-  existingOutstandingBlock: boolean;
-  /** Former members: allow rejoining through AutoPay. Needs Management approval to change. */
+  /** Former members: allow rejoining through AutoPay. Goes to Approvals to change. */
   formerRegistration: boolean;
-  /** Former members: balance from the previous membership must be settled first. */
-  formerOutstandingBlock: boolean;
   /** Match phone, email and KTP/passport so one person keeps one membership. */
   duplicateCheck: boolean;
   /** Block AutoPay sign-up for members on the blacklist. */
@@ -28,11 +24,8 @@ export type EligibilitySettings = {
 
 export const DEFAULT_ELIGIBILITY_SETTINGS: EligibilitySettings = {
   newRegistration: true,
-  newOutstandingBlock: true,
   existingRegistration: true,
-  existingOutstandingBlock: true,
   formerRegistration: true,
-  formerOutstandingBlock: true,
   duplicateCheck: true,
   blacklistCheck: true,
   idVerification: true,
@@ -56,4 +49,22 @@ export function loadEligibilitySettings(): EligibilitySettings {
 export function saveEligibilitySettings(settings: EligibilitySettings): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(ELIGIBILITY_STORAGE_KEY, JSON.stringify(settings));
+}
+
+export function loadEligibilityTableId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(ELIGIBILITY_TABLE_ID_KEY);
+    const id = raw?.trim();
+    return id ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveEligibilityTableId(tableId: string): void {
+  if (typeof window === "undefined") return;
+  const id = tableId.trim();
+  if (!id) return;
+  window.localStorage.setItem(ELIGIBILITY_TABLE_ID_KEY, id);
 }

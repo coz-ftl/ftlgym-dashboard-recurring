@@ -1,14 +1,26 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { formatRupiah } from "@/features/dashboard/format";
 import { RecoveryToast } from "@/features/recovery/components/RecoveryToast";
 import { RuleSection, selectRow, toggleRow, type RuleRow } from "@/features/recovery/components/rules/RuleSection";
 import { SaveRulesModal, type RuleChange } from "@/features/recovery/components/rules/SaveRulesModal";
 import {
+  loadConfiguredCancellationRulesAction,
+  loadPendingCancellationRulesApprovalAction,
+  submitCancellationRulesApprovalAction,
+} from "../approvalActions";
+import {
+  CANCELLATION_ADMIN_FEE,
+  CANCELLATION_CANCEL_BUTTON_AFTER,
+  CANCELLATION_MINIMUM_COMMITMENT,
   DEFAULT_CANCELLATION_SETTINGS,
   loadCancellationSettings,
+  loadCancellationTableId,
   saveCancellationSettings,
+  saveCancellationTableId,
   type CancellationSettings,
 } from "../rules";
 
@@ -22,13 +34,11 @@ function sameSettings(a: CancellationSettings, b: CancellationSettings): boolean
 function buildChanges(saved: CancellationSettings, draft: CancellationSettings): RuleChange[] {
   const changes: RuleChange[] = [];
   const push = (label: string, from: boolean, to: boolean) => {
-    if (from !== to) changes.push({ label, from: onOff(from), to: onOff(to), needsApproval: false });
+    if (from !== to) changes.push({ label, from: onOff(from), to: onOff(to), needsApproval: true });
   };
 
   push("Minimum Commitment · Show payment progress in the app", saved.showPaymentProgress, draft.showPaymentProgress);
   push("Cancelling AutoPay · Confirmation required", saved.confirmationRequired, draft.confirmationRequired);
-  push("Retention · Show a retention offer", saved.retentionOffer, draft.retentionOffer);
-  push("Retention · Ask for a reason", saved.askReason, draft.askReason);
 
   return changes;
 }
@@ -37,36 +47,78 @@ const noop = () => {};
 
 /**
  * Cancellation Rules editor.
- * Draft edits stay local until Save; confirmed settings are written to localStorage until an API exists.
+ * Saves submit Approvals against param_recurring_cancel_rules.
  * The "Member preview" panel is a sample of the cancel screen from the design and does not change with the settings.
  */
 export function CancellationRulesView() {
+  const router = useRouter();
   const [saved, setSaved] = useState<CancellationSettings>(DEFAULT_CANCELLATION_SETTINGS);
   const [draft, setDraft] = useState<CancellationSettings>(DEFAULT_CANCELLATION_SETTINGS);
+  const [tableId, setTableId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [reason, setReason] = useState("");
-  const [toast, setToast] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<{ message: string; tone?: "success" | "error" | "warning" } | null>(
+    null,
+  );
+  const [pendingApproval, setPendingApproval] = useState<{ approvalId: string } | null>(null);
 
-  // localStorage only exists in the browser, so the saved settings load after the first render.
+  async function refreshPending() {
+    const pending = await loadPendingCancellationRulesApprovalAction();
+    if (!pending.ok) {
+      setPendingApproval(null);
+      return;
+    }
+    if (pending.tableId) {
+      saveCancellationTableId(pending.tableId);
+      setTableId(pending.tableId);
+    }
+    if (pending.pending && pending.approvalId) {
+      setPendingApproval({ approvalId: pending.approvalId });
+    } else {
+      setPendingApproval(null);
+    }
+  }
+
   useEffect(() => {
-    const loaded = loadCancellationSettings();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSaved(loaded);
-    setDraft(loaded);
-    setReady(true);
+    async function boot() {
+      const local = loadCancellationSettings();
+      const localTableId = loadCancellationTableId();
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSaved(local);
+      setDraft(local);
+      setTableId(localTableId);
+
+      const configured = await loadConfiguredCancellationRulesAction(localTableId ?? undefined);
+      if (configured.ok && configured.found) {
+        setSaved(configured.settings);
+        setDraft(configured.settings);
+        setTableId(configured.tableId);
+        saveCancellationSettings(configured.settings);
+        saveCancellationTableId(configured.tableId);
+      } else if (!configured.ok) {
+        setToast({ message: configured.message, tone: "error" });
+      }
+
+      setReady(true);
+      await refreshPending();
+    }
+    void boot();
   }, []);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 3000);
+    const timer = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(timer);
   }, [toast]);
 
   const dirty = ready && !sameSettings(saved, draft);
   const changes = useMemo(() => buildChanges(saved, draft), [saved, draft]);
+  const lockedByPending = Boolean(pendingApproval);
 
   function patch(partial: Partial<CancellationSettings>) {
+    if (lockedByPending) return;
     setDraft((prev) => ({ ...prev, ...partial }));
   }
 
@@ -74,12 +126,39 @@ export function CancellationRulesView() {
     setDraft(saved);
   }
 
-  function confirmSave() {
-    saveCancellationSettings(draft);
-    setSaved(draft);
+  async function confirmSave() {
+    if (saving) return;
+
+    setSaving(true);
+    const result = await submitCancellationRulesApprovalAction(saved, draft, {
+      tableId: tableId ?? undefined,
+      note: reason.trim(),
+    });
+    setSaving(false);
+
+    if (!result.ok) {
+      setToast({ message: result.message, tone: "error" });
+      return;
+    }
+
+    setDraft(saved);
     setModalOpen(false);
     setReason("");
-    setToast("Cancellation rules saved.");
+    await refreshPending();
+
+    if (result.approvalId) {
+      router.push(`/approvals?focus=${encodeURIComponent(result.approvalId)}`);
+      return;
+    }
+
+    setToast({
+      message: result.alreadyPending
+        ? "Cancellation Rules already has a pending approval. Open Approvals to review it."
+        : result.mode === "insert"
+          ? "Sent to Approvals (insert). Current rules stay active."
+          : "Sent to Approvals. Current rules stay active.",
+      tone: result.alreadyPending ? "warning" : "success",
+    });
   }
 
   const commitmentRows: RuleRow[] = [
@@ -87,8 +166,13 @@ export function CancellationRulesView() {
       id: "commitment",
       label: "Minimum commitment",
       description: "The prorated first payment doesn’t count.",
-      value: "4 monthly payments",
-      options: [{ value: "4 monthly payments", label: "4 monthly payments" }],
+      value: `${CANCELLATION_MINIMUM_COMMITMENT} monthly payments`,
+      options: [
+        {
+          value: `${CANCELLATION_MINIMUM_COMMITMENT} monthly payments`,
+          label: `${CANCELLATION_MINIMUM_COMMITMENT} monthly payments`,
+        },
+      ],
       tag: "A6",
       disabled: true,
       onChange: noop,
@@ -97,8 +181,8 @@ export function CancellationRulesView() {
       id: "fee",
       label: "Cancellation admin fee",
       description: "Charged when the member confirms cancellation.",
-      value: "Rp600.000",
-      options: [{ value: "Rp600.000", label: "Rp600.000" }],
+      value: formatRupiah(CANCELLATION_ADMIN_FEE),
+      options: [{ value: formatRupiah(CANCELLATION_ADMIN_FEE), label: formatRupiah(CANCELLATION_ADMIN_FEE) }],
       disabled: true,
       onChange: noop,
     }),
@@ -106,15 +190,20 @@ export function CancellationRulesView() {
       id: "cancel-button",
       label: "Cancel button",
       description: "Shown disabled in Manage AutoPay until then.",
-      value: "Enabled after the 4th payment",
-      options: [{ value: "Enabled after the 4th payment", label: "Enabled after the 4th payment" }],
+      value: `Enabled after the ${CANCELLATION_CANCEL_BUTTON_AFTER}th payment`,
+      options: [
+        {
+          value: `Enabled after the ${CANCELLATION_CANCEL_BUTTON_AFTER}th payment`,
+          label: `Enabled after the ${CANCELLATION_CANCEL_BUTTON_AFTER}th payment`,
+        },
+      ],
       disabled: true,
       onChange: noop,
     }),
     toggleRow({
       id: "progress",
       label: "Show payment progress in the app",
-      description: "“1 of 4” and the date cancellation opens.",
+      description: `“1 of ${CANCELLATION_MINIMUM_COMMITMENT}” and the date cancellation opens.`,
       value: draft.showPaymentProgress,
       onChange: (showPaymentProgress) => patch({ showPaymentProgress }),
     }),
@@ -136,15 +225,6 @@ export function CancellationRulesView() {
       description: "One warning screen before AutoPay is cancelled.",
       value: draft.confirmationRequired,
       onChange: (confirmationRequired) => patch({ confirmationRequired }),
-    }),
-    toggleRow({
-      id: "price-warning",
-      label: "Price protection warning",
-      description: "Protected price and end date shown before confirming.",
-      value: true,
-      lock: "Always on",
-      disabled: true,
-      onChange: noop,
     }),
   ];
 
@@ -179,30 +259,32 @@ export function CancellationRulesView() {
       onChange: noop,
     }),
     selectRow({
-      id: "rejoin",
-      label: "Rejoin price rule",
-      description: "Set in Price Protection (B09).",
-      value: "Latest list price",
-      options: [{ value: "Latest list price", label: "Latest list price" }],
+      id: "after-cancel",
+      label: "Protection after cancellation",
+      description: "Shown to the member before they confirm (M21).",
+      value: "Ends when AutoPay is turned off",
+      options: [{ value: "Ends when AutoPay is turned off", label: "Ends when AutoPay is turned off" }],
+      tag: "A7",
       disabled: true,
       onChange: noop,
     }),
-  ];
-
-  const retentionRows: RuleRow[] = [
-    toggleRow({
-      id: "retention",
-      label: "Show a retention offer",
-      description: "Only after the member confirms, never before the cancel button.",
-      value: draft.retentionOffer,
-      onChange: (retentionOffer) => patch({ retentionOffer }),
+    selectRow({
+      id: "rejoin",
+      label: "Rejoin price rule",
+      description: "Price used when a former AutoPay member rejoins.",
+      value: "Latest list price at rejoin",
+      options: [{ value: "Latest list price at rejoin", label: "Latest list price at rejoin" }],
+      disabled: true,
+      onChange: noop,
     }),
     toggleRow({
-      id: "ask-reason",
-      label: "Ask for a reason",
-      description: "One-tap, skippable.",
-      value: draft.askReason,
-      onChange: (askReason) => patch({ askReason }),
+      id: "warn",
+      label: "Warn before protection is lost",
+      description: "Turn-off screen must show the protected price and end date. Always on.",
+      value: true,
+      lock: "Required",
+      disabled: true,
+      onChange: noop,
     }),
   ];
 
@@ -216,21 +298,48 @@ export function CancellationRulesView() {
         )}
         <button
           type="button"
-          disabled={!dirty}
+          disabled={!dirty || lockedByPending}
           onClick={discard}
           className="h-10 rounded-lg border border-field-border bg-white px-3.5 text-sm font-semibold text-heading hover:bg-field-bg disabled:cursor-default disabled:opacity-45 disabled:hover:bg-white"
         >
           Discard
         </button>
-        <button
-          type="button"
-          disabled={!dirty}
-          onClick={() => setModalOpen(true)}
-          className="h-10 rounded-lg border-0 bg-blue-600 px-4 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-default disabled:opacity-45"
-        >
-          Save changes
-        </button>
+        {lockedByPending ? (
+          <Link
+            href={`/approvals?focus=${encodeURIComponent(pendingApproval!.approvalId)}`}
+            className="inline-flex h-10 items-center rounded-lg border-0 bg-blue-600 px-4 text-sm font-semibold text-white no-underline hover:opacity-95"
+          >
+            Open Approvals
+          </Link>
+        ) : (
+          <button
+            type="button"
+            disabled={!dirty}
+            onClick={() => setModalOpen(true)}
+            className="h-10 rounded-lg border-0 bg-blue-600 px-4 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-default disabled:opacity-45"
+          >
+            Save changes
+          </button>
+        )}
       </div>
+
+      {pendingApproval && (
+        <div
+          role="note"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-warning/30 bg-warning-bg px-4 py-3 text-[13px] leading-5 text-warning"
+        >
+          <span>
+            <strong>Waiting in Approvals.</strong> Cancellation rule changes are pending. Current rules stay
+            active.
+          </span>
+          <Link
+            href={`/approvals?focus=${encodeURIComponent(pendingApproval.approvalId)}`}
+            className="inline-flex h-9 items-center rounded-lg border border-warning/40 bg-white px-3 text-[13px] font-semibold text-heading no-underline hover:bg-field-bg"
+          >
+            Review in Approvals
+          </Link>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,440px),1fr))] items-start gap-4">
@@ -247,11 +356,6 @@ export function CancellationRulesView() {
             rows={cancellingRows}
           />
           <RuleSection title="After Cancelling" description="" rows={afterRows} />
-          <RuleSection
-            title="Retention"
-            description="Optional, and never in the way."
-            rows={retentionRows}
-          />
         </div>
 
         <aside
@@ -276,7 +380,7 @@ export function CancellationRulesView() {
             <ul className="m-0 flex list-disc flex-col gap-1 pl-[18px] text-[13px] leading-[19px] text-heading">
               <li>Nothing is charged on 25 Apr.</li>
               <li>April is your last month. It was paid on 25 Mar.</li>
-              <li>Cancellation fee {formatRupiah(600_000)}.</li>
+              <li>Cancellation fee {formatRupiah(CANCELLATION_ADMIN_FEE)}.</li>
               <li>Your current price protection will end.</li>
               <li>Rejoining uses the latest membership price.</li>
             </ul>
@@ -290,7 +394,7 @@ export function CancellationRulesView() {
             </div>
           </div>
           <span className="text-xs leading-[18px] text-slate">
-            Enabled after the 4th monthly payment. Both choices get equal weight.
+            Enabled after the {CANCELLATION_CANCEL_BUTTON_AFTER}th monthly payment. Both choices get equal weight.
           </span>
         </aside>
       </div>
@@ -299,16 +403,18 @@ export function CancellationRulesView() {
         <SaveRulesModal
           idPrefix="cancellation-rules"
           title="Save cancellation rule changes?"
-          note="Applies to members who start AutoPay after saving. Current members keep the commitment they agreed to."
+          note="Applies to members who start AutoPay after approval. Current members keep the commitment they agreed to."
           approvalNote={
             <>
-              Changes to cancellation terms need <strong>Director approval</strong>.
+              Changes go to <strong>Approvals</strong>. Current rules stay active until approved.
             </>
           }
           changes={changes}
           reason={reason}
+          busy={saving}
           onReasonChange={setReason}
           onCancel={() => {
+            if (saving) return;
             setModalOpen(false);
             setReason("");
           }}
@@ -316,7 +422,7 @@ export function CancellationRulesView() {
         />
       )}
 
-      <RecoveryToast message={toast} />
+      {toast && <RecoveryToast message={toast.message} tone={toast.tone} />}
     </div>
   );
 }

@@ -64,17 +64,25 @@ export async function callApi<T extends { status: boolean; message: string }>(
     );
   }
   if (!response.ok) {
-    let detail = "";
+    let message = `The API answered with an error (HTTP ${response.status}).`;
     try {
-      detail = (await response.text()).trim().slice(0, 240);
+      const text = (await response.text()).trim();
+      if (text) {
+        try {
+          const json = JSON.parse(text) as { message?: unknown };
+          if (typeof json.message === "string" && json.message.trim()) {
+            message = json.message.trim();
+          } else {
+            message = text.slice(0, 240);
+          }
+        } catch {
+          message = text.slice(0, 240);
+        }
+      }
     } catch {
       // ignore body read errors; the status alone is still useful
     }
-    throw new RecurringApiError(
-      detail
-        ? `The API answered with an error (HTTP ${response.status}): ${detail}`
-        : `The API answered with an error (HTTP ${response.status}).`,
-    );
+    throw new RecurringApiError(message);
   }
 
   let body: T;

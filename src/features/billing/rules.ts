@@ -4,6 +4,8 @@
  */
 
 export const BILLING_RULES_STORAGE_KEY = "ftl-autopay-billing-rules";
+/** Configured row id in param_recurring_billing_rules (for update approvals). */
+export const BILLING_RULES_TABLE_ID_KEY = "ftl-autopay-billing-rules-table-id";
 
 /** Billing run day must stay inside this range (day of the month before). */
 export const RUN_DAY_MIN = 15;
@@ -11,40 +13,26 @@ export const RUN_DAY_MAX = 28;
 
 export type DailyRateBasis = "dim" | "d30";
 export type Rounding = "r100" | "r1000" | "none";
-export type ExistingFirstPeriod = "start" | "setup";
-export type PendingHandling = "hold" | "fail24";
 
 export type BillingRules = {
-  /** Day of the month before the billing month when the first charge attempt runs. */
+  /**
+   * Day of the month before the billing month when the first charge attempt runs.
+   * Fixed for this release; kept so the billing simulation can still show the schedule.
+   */
   runDay: number;
-  /** Daily run start time, "HH:mm" in WIB. */
-  billingTime: string;
 
   /** Off = the first period is charged as a full month. */
   prorationEnabled: boolean;
   /** `dim` = monthly price ÷ days in that month; `d30` = monthly price ÷ 30. */
   dailyRateBasis: DailyRateBasis;
   rounding: Rounding;
-  /** When an existing member's prorated first period is charged. */
-  existingFirstPeriod: ExistingFirstPeriod;
-
-  /** One successful charge per subscription per month. */
-  duplicatePrevention: boolean;
-  /** Block member Pay Now and admin retries on an invoice while a charge is pending. */
-  processingLock: boolean;
-  pendingHandling: PendingHandling;
 };
 
 export const DEFAULT_BILLING_RULES: BillingRules = {
   runDay: 25,
-  billingTime: "02:00",
   prorationEnabled: true,
   dailyRateBasis: "dim",
   rounding: "r100",
-  existingFirstPeriod: "start",
-  duplicatePrevention: true,
-  processingLock: true,
-  pendingHandling: "hold",
 };
 
 export function clampRunDay(value: number): number {
@@ -79,16 +67,6 @@ export const DAILY_RATE_LABEL: Record<DailyRateBasis, string> = {
   d30: "Monthly price ÷ 30",
 };
 
-export const EXISTING_FIRST_LABEL: Record<ExistingFirstPeriod, string> = {
-  start: "Prorated, charged on the AutoPay start date",
-  setup: "Prorated, charged at setup",
-};
-
-export const PENDING_LABEL: Record<PendingHandling, string> = {
-  hold: "Keep pending, confirm by webhook, re-check after 30 min",
-  fail24: "Mark failed if unconfirmed after 24 hours",
-};
-
 export function loadBillingRules(): BillingRules {
   if (typeof window === "undefined") return DEFAULT_BILLING_RULES;
   try {
@@ -108,4 +86,22 @@ export function loadBillingRules(): BillingRules {
 export function saveBillingRules(rules: BillingRules): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(BILLING_RULES_STORAGE_KEY, JSON.stringify(rules));
+}
+
+export function loadBillingRulesTableId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(BILLING_RULES_TABLE_ID_KEY);
+    const id = (raw ?? "").trim();
+    return id || null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveBillingRulesTableId(tableId: string): void {
+  if (typeof window === "undefined") return;
+  const id = tableId.trim();
+  if (!id) return;
+  window.localStorage.setItem(BILLING_RULES_TABLE_ID_KEY, id);
 }

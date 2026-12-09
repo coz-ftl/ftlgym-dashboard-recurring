@@ -96,7 +96,7 @@ export function CheckPaymentModal({ row, onClose, onPaid }: Props) {
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 id="check-payment-title" className="m-0 text-lg leading-[26px] font-bold">
-              Check payment
+              Sync payment
             </h2>
             <p className="m-0 truncate text-[13px] leading-5 text-slate">
               <span className="font-semibold text-heading">{row.memberName}</span>

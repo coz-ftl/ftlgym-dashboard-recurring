@@ -162,26 +162,23 @@ export function simulateBilling(rules: BillingRules, input: SimulationInput): Si
   if (input.memberType === "existing") {
     registrationLabel = "AutoPay setup date";
     start = addDays(currentEnds, 1);
-    const firstAt = rules.existingFirstPeriod === "setup" ? registered : start;
-    const p = plan(start, firstAt, "First AutoPay payment");
-    const cardCheck: (ScheduleRow & { at: number })[] =
-      rules.existingFirstPeriod === "start"
-        ? [
-            {
-              key: "card-check",
-              date: formatDay(registered),
-              label: "AutoPay set up · card check",
-              amount: 0,
-              at: dayKey(registered),
-              covers: "No membership days charged",
-              tag: "",
-              muted: true,
-            },
-          ]
-        : [];
+    // Fixed behaviour: prorated first period from AutoPay start (day after paid period ends).
+    const p = plan(start, start, "First AutoPay payment");
+    const cardCheck: (ScheduleRow & { at: number })[] = [
+      {
+        key: "card-check",
+        date: formatDay(registered),
+        label: "AutoPay set up · card check",
+        amount: 0,
+        at: dayKey(registered),
+        covers: "No membership days charged",
+        tag: "",
+        muted: true,
+      },
+    ];
     rows = [...cardCheck, ...p.rows];
     context = `Current paid membership stays active until ${formatDay(currentEnds)}. AutoPay starts ${formatDay(start)}.`;
-    assumption = `A2 · Existing members pay a prorated first period from the AutoPay start date, then join the ${ordinal(run)} billing run. Needs business approval.`;
+    assumption = `Existing members pay a prorated first period from the AutoPay start date, then join the ${ordinal(run)} billing run.`;
   } else {
     const p = plan(
       registered,

@@ -5,17 +5,18 @@ import { useEffect, useMemo, useState } from "react";
 import { RecoveryToast } from "@/features/recovery/components/RecoveryToast";
 import { SaveRulesModal, type RuleChange } from "@/features/recovery/components/rules/SaveRulesModal";
 import {
-  clampRunDay,
+  loadConfiguredBillingRulesAction,
+  loadPendingBillingRulesApprovalAction,
+  submitBillingRulesApprovalAction,
+} from "../approvalActions";
+import {
   DAILY_RATE_LABEL,
   DEFAULT_BILLING_RULES,
-  EXISTING_FIRST_LABEL,
   loadBillingRules,
-  ordinal,
-  PENDING_LABEL,
+  loadBillingRulesTableId,
   ROUNDING_LABEL,
-  RUN_DAY_MAX,
-  RUN_DAY_MIN,
   saveBillingRules,
+  saveBillingRulesTableId,
   type BillingRules,
 } from "../rules";
 import {
@@ -24,15 +25,7 @@ import {
   simulateBilling,
   type MemberType,
 } from "../simulation";
-import {
-  BillingCard,
-  FieldGrid,
-  LockedField,
-  NumberSuffixField,
-  SelectField,
-  TextField,
-  ToggleRow,
-} from "./BillingFields";
+import { BillingCard, FieldGrid, SelectField, ToggleRow } from "./BillingFields";
 import { BillingSimulation } from "./BillingSimulation";
 
 function toOptions<T extends string>(labels: Record<T, string>): { value: T; label: string }[] {
@@ -45,60 +38,87 @@ function sameRules(a: BillingRules, b: BillingRules): boolean {
 
 const onOff = (value: boolean) => (value ? "On" : "Off");
 
-/** Diff between the saved rules and the draft, for the save dialog. Price-affecting rules need approval. */
+/** Diff between the saved rules and the draft, for the save dialog. */
 function buildChanges(saved: BillingRules, draft: BillingRules): RuleChange[] {
   const changes: RuleChange[] = [];
-  const push = (label: string, from: string, to: string, needsApproval = false) => {
-    if (from !== to) changes.push({ label, from, to, needsApproval });
+  const push = (label: string, from: string, to: string) => {
+    if (from !== to) changes.push({ label, from, to, needsApproval: true });
   };
 
-  push("Billing run day", ordinal(saved.runDay), ordinal(draft.runDay), true);
-  push("Billing time", saved.billingTime, draft.billingTime);
-  push("Daily rate", DAILY_RATE_LABEL[saved.dailyRateBasis], DAILY_RATE_LABEL[draft.dailyRateBasis], true);
-  push("Rounding", ROUNDING_LABEL[saved.rounding], ROUNDING_LABEL[draft.rounding], true);
-  push(
-    "Existing members · first period",
-    EXISTING_FIRST_LABEL[saved.existingFirstPeriod],
-    EXISTING_FIRST_LABEL[draft.existingFirstPeriod],
-    true,
-  );
-  push("Proration", onOff(saved.prorationEnabled), onOff(draft.prorationEnabled), true);
-  push("Duplicate billing prevention", onOff(saved.duplicatePrevention), onOff(draft.duplicatePrevention));
-  push("Payment processing lock", onOff(saved.processingLock), onOff(draft.processingLock));
-  push("Pending payment handling", PENDING_LABEL[saved.pendingHandling], PENDING_LABEL[draft.pendingHandling]);
+  push("Daily rate", DAILY_RATE_LABEL[saved.dailyRateBasis], DAILY_RATE_LABEL[draft.dailyRateBasis]);
+  push("Rounding", ROUNDING_LABEL[saved.rounding], ROUNDING_LABEL[draft.rounding]);
+  push("Proration", onOff(saved.prorationEnabled), onOff(draft.prorationEnabled));
 
   return changes;
 }
 
 /**
  * Billing Rules editor.
- * Draft edits stay local until Save; confirmed rules are written to localStorage until an API exists.
- * The simulation always previews the draft, so changes can be checked before saving.
+ * Saves submit Approvals against param_recurring_billing_rules (approval keys only).
  */
 export function BillingRulesView() {
   const [saved, setSaved] = useState<BillingRules>(DEFAULT_BILLING_RULES);
   const [draft, setDraft] = useState<BillingRules>(DEFAULT_BILLING_RULES);
+  const [tableId, setTableId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [reason, setReason] = useState("");
-  const [toast, setToast] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<{ message: string; tone?: "success" | "error" | "warning" } | null>(
+    null,
+  );
+  const [pendingApproval, setPendingApproval] = useState<{ approvalId: string } | null>(null);
 
   const [memberType, setMemberType] = useState<MemberType>("new");
   const [registration, setRegistration] = useState(DEFAULT_SIM_REGISTRATION);
   const [currentEnds, setCurrentEnds] = useState(DEFAULT_SIM_ENDS);
 
-  // localStorage only exists in the browser, so the saved rules load after the first render.
+  async function refreshPending() {
+    const pending = await loadPendingBillingRulesApprovalAction();
+    if (!pending.ok) {
+      setPendingApproval(null);
+      return;
+    }
+    if (pending.tableId) {
+      saveBillingRulesTableId(pending.tableId);
+      setTableId(pending.tableId);
+    }
+    if (pending.pending && pending.approvalId) {
+      setPendingApproval({ approvalId: pending.approvalId });
+    } else {
+      setPendingApproval(null);
+    }
+  }
+
   useEffect(() => {
-    const loaded = loadBillingRules();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSaved(loaded);
-    setDraft(loaded);
-    setReady(true);
+    async function boot() {
+      const local = loadBillingRules();
+      const localTableId = loadBillingRulesTableId();
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSaved(local);
+      setDraft(local);
+      setTableId(localTableId);
+
+      const configured = await loadConfiguredBillingRulesAction(localTableId ?? undefined);
+      if (configured.ok && configured.found) {
+        setSaved(configured.rules);
+        setDraft(configured.rules);
+        setTableId(configured.tableId);
+        saveBillingRules(configured.rules);
+        saveBillingRulesTableId(configured.tableId);
+      } else if (!configured.ok) {
+        setToast({ message: configured.message, tone: "error" });
+      }
+
+      setReady(true);
+      await refreshPending();
+    }
+    void boot();
   }, []);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 3000);
+    const timer = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(timer);
   }, [toast]);
 
@@ -108,8 +128,10 @@ export function BillingRulesView() {
     () => simulateBilling(draft, { memberType, registration, currentEnds }),
     [draft, memberType, registration, currentEnds],
   );
+  const lockedByPending = Boolean(pendingApproval);
 
   function patch(partial: Partial<BillingRules>) {
+    if (lockedByPending) return;
     setDraft((prev) => ({ ...prev, ...partial }));
   }
 
@@ -117,21 +139,33 @@ export function BillingRulesView() {
     setDraft(saved);
   }
 
-  function confirmSave() {
-    const needsApproval = changes.some((c) => c.needsApproval);
-    if (needsApproval) {
-      // Prototype: the approval path clears the draft and leaves the saved rules active.
-      setDraft(saved);
-      setModalOpen(false);
-      setReason("");
-      setToast("Sent to Director approval. Current rules stay in effect.");
+  async function confirmSave() {
+    if (saving) return;
+
+    setSaving(true);
+    const result = await submitBillingRulesApprovalAction(saved, draft, {
+      tableId: tableId ?? undefined,
+      note: reason.trim(),
+    });
+    setSaving(false);
+
+    if (!result.ok) {
+      setToast({ message: result.message, tone: "error" });
       return;
     }
-    saveBillingRules(draft);
-    setSaved(draft);
+
+    setDraft(saved);
     setModalOpen(false);
     setReason("");
-    setToast("Billing rules saved.");
+    await refreshPending();
+    setToast({
+      message: result.alreadyPending
+        ? "Billing Rules already has a pending approval. Open Approvals to review it."
+        : result.mode === "insert"
+          ? "Sent to Approvals (insert). Current rules stay in effect."
+          : "Sent to Approvals. Current rules stay in effect.",
+      tone: result.alreadyPending ? "warning" : "success",
+    });
   }
 
   return (
@@ -150,64 +184,51 @@ export function BillingRulesView() {
         </Link>
         <button
           type="button"
-          disabled={!dirty}
+          disabled={!dirty || lockedByPending}
           onClick={discard}
           className="h-10 rounded-lg border border-field-border bg-white px-3.5 text-sm font-semibold text-heading hover:bg-field-bg disabled:cursor-default disabled:opacity-45 disabled:hover:bg-white"
         >
           Discard
         </button>
-        <button
-          type="button"
-          disabled={!dirty}
-          onClick={() => setModalOpen(true)}
-          className="h-10 rounded-lg border-0 bg-blue-600 px-4 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-default disabled:opacity-45"
-        >
-          Save changes
-        </button>
+        {lockedByPending ? (
+          <Link
+            href={`/approvals?focus=${encodeURIComponent(pendingApproval!.approvalId)}`}
+            className="inline-flex h-10 items-center rounded-lg border-0 bg-blue-600 px-4 text-sm font-semibold text-white no-underline hover:opacity-95"
+          >
+            Open Approvals
+          </Link>
+        ) : (
+          <button
+            type="button"
+            disabled={!dirty}
+            onClick={() => setModalOpen(true)}
+            className="h-10 rounded-lg border-0 bg-blue-600 px-4 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-default disabled:opacity-45"
+          >
+            Save changes
+          </button>
+        )}
       </div>
+
+      {pendingApproval && (
+        <div
+          role="note"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-warning/30 bg-warning-bg px-4 py-3 text-[13px] leading-5 text-warning"
+        >
+          <span>
+            <strong>Waiting in Approvals.</strong> Billing rule changes are pending. Current rules stay
+            active.
+          </span>
+          <Link
+            href={`/approvals?focus=${encodeURIComponent(pendingApproval.approvalId)}`}
+            className="inline-flex h-9 items-center rounded-lg border border-warning/40 bg-white px-3 text-[13px] font-semibold text-heading no-underline hover:bg-field-bg"
+          >
+            Review in Approvals
+          </Link>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="flex min-w-0 flex-col gap-4">
-          <BillingCard
-            title="General Billing"
-            description="Membership months follow the calendar: the 1st to the last day."
-          >
-            <FieldGrid>
-              <LockedField
-                id="billing-period"
-                label="Billing period"
-                hint="Monthly only in this release."
-                value="Calendar month (1st – last day)"
-              />
-              <NumberSuffixField
-                id="billing-run-day"
-                label="Billing run starts"
-                tag="A1"
-                hint="First charge attempt for the next month; retries follow until the due date."
-                suffix="of the month before"
-                min={RUN_DAY_MIN}
-                max={RUN_DAY_MAX}
-                value={draft.runDay}
-                onChange={(runDay) => patch({ runDay })}
-                onCommit={() => patch({ runDay: clampRunDay(draft.runDay || saved.runDay) })}
-              />
-              <LockedField
-                id="billing-due"
-                label="Due date"
-                hint="Unpaid on the due date → grace period starts."
-                value="1st of the month"
-              />
-              <TextField
-                id="billing-time"
-                label="Billing time"
-                hint="Daily run start time, WIB."
-                type="time"
-                value={draft.billingTime}
-                onChange={(billingTime) => patch({ billingTime })}
-              />
-            </FieldGrid>
-          </BillingCard>
-
           <BillingCard
             title="First Period · Proration"
             description="Members pay only for the days left in the month they start."
@@ -231,57 +252,12 @@ export function BillingRulesView() {
                 options={toOptions(ROUNDING_LABEL)}
                 onChange={(value) => patch({ rounding: value as BillingRules["rounding"] })}
               />
-              <LockedField
-                id="billing-late-join"
-                label="Joining on or after the run day"
-                hint="The run for next month has already started."
-                value="Next month charged with the first payment"
-              />
-              <SelectField
-                id="billing-existing-first"
-                label="Existing members · first period"
-                tag="A2"
-                hint="AutoPay starts the day after the paid period ends."
-                value={draft.existingFirstPeriod}
-                options={toOptions(EXISTING_FIRST_LABEL)}
-                onChange={(value) =>
-                  patch({ existingFirstPeriod: value as BillingRules["existingFirstPeriod"] })
-                }
-              />
             </FieldGrid>
             <ToggleRow
               label="Proration on"
               description="Off = the first period is charged as a full month."
               value={draft.prorationEnabled}
               onChange={(prorationEnabled) => patch({ prorationEnabled })}
-            />
-          </BillingCard>
-
-          <BillingCard
-            title="Billing Protection"
-            description="Safeguards against double charges and gateway delays."
-          >
-            <div className="flex flex-col">
-              <ToggleRow
-                label="Duplicate billing prevention"
-                description="One successful charge per subscription per month. Retries reuse the same idempotency key."
-                value={draft.duplicatePrevention}
-                onChange={(duplicatePrevention) => patch({ duplicatePrevention })}
-              />
-              <ToggleRow
-                label="Payment processing lock"
-                description="While a charge is pending, block member Pay Now and admin retries on the same invoice."
-                value={draft.processingLock}
-                onChange={(processingLock) => patch({ processingLock })}
-              />
-            </div>
-            <SelectField
-              id="billing-pending"
-              label="Pending payment handling"
-              hint="Covers delayed or duplicated gateway webhooks."
-              value={draft.pendingHandling}
-              options={toOptions(PENDING_LABEL)}
-              onChange={(value) => patch({ pendingHandling: value as BillingRules["pendingHandling"] })}
             />
           </BillingCard>
         </div>
@@ -305,13 +281,16 @@ export function BillingRulesView() {
           note="Applies to subscriptions created after the change takes effect. Existing subscriptions keep their current schedule."
           approvalNote={
             <>
-              Billing-rule changes need <strong>Director approval</strong>. Current rules stay active until approved.
+              Changes go to <strong>Approvals</strong>. Current rules stay active until
+              approved.
             </>
           }
           changes={changes}
           reason={reason}
+          busy={saving}
           onReasonChange={setReason}
           onCancel={() => {
+            if (saving) return;
             setModalOpen(false);
             setReason("");
           }}
@@ -319,7 +298,7 @@ export function BillingRulesView() {
         />
       )}
 
-      <RecoveryToast message={toast} />
+      {toast && <RecoveryToast message={toast.message} tone={toast.tone} />}
     </div>
   );
 }

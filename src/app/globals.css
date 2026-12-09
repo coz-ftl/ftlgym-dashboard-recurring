@@ -74,3 +74,31 @@
     transform: translateX(300%);
   }
 }
+
+@keyframes ftl-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+.ftl-skeleton {
+  background-image: linear-gradient(
+    90deg,
+    var(--color-line-soft) 0%,
+    #f3f5f8 45%,
+    var(--color-line-soft) 90%
+  );
+  background-size: 200% 100%;
+  animation: ftl-shimmer 1.35s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ftl-skeleton {
+    animation: none;
+    background-image: none;
+    background-color: var(--color-line-soft);
+  }
+}

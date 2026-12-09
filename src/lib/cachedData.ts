@@ -11,6 +11,7 @@ import type { SubscriptionRow } from "@/features/subscriptions/types";
 import { fetchTransactions } from "@/features/transactions/api";
 import type { Transaction } from "@/features/transactions/types";
 import { type Loaded, patchList, readList, reloadAfterWrite, startRefresh, statusOf } from "./dataStore";
+import { todayInJakarta } from "./today";
 
 // The big API lists, kept on the server (see dataStore.ts).
 //
@@ -20,11 +21,16 @@ import { type Loaded, patchList, readList, reloadAfterWrite, startRefresh, statu
 // - `refreshAllLists()` starts reloads without waiting; the Refresh button polls /api/data-status.
 // - `await connection()` makes each read happen at request time, so the clock is not frozen at build.
 
+async function loadBadgesForCache(): Promise<BadgesBreakdown> {
+  // Current month only — year-wide queries were timing out on MySQL (~15s+).
+  return fetchBadges({ asOf: await todayInJakarta() });
+}
+
 const loaders = {
   subscriptions: fetchSubscriptions,
   transactions: fetchTransactions,
   recovery: fetchRecoveryCases,
-  badges: fetchBadges,
+  badges: loadBadgesForCache,
   reports: fetchReports,
 } as const;
 
@@ -45,7 +51,8 @@ export async function getRecoveryCases(): Promise<Loaded<RecoveryCase[]>> {
 
 export async function getBadges(): Promise<Loaded<BadgesBreakdown>> {
   await connection();
-  return readList("badges", loaders.badges);
+  // v3 = current-month default window (avoids year-wide SQL timeouts).
+  return readList("badges_v3", loaders.badges);
 }
 
 export async function getReports(): Promise<Loaded<ReportsPayload>> {
@@ -58,7 +65,7 @@ export function refreshAllLists(): void {
   void startRefresh("subscriptions", loaders.subscriptions);
   void startRefresh("transactions", loaders.transactions);
   void startRefresh("recovery", loaders.recovery);
-  void startRefresh("badges", loaders.badges);
+  void startRefresh("badges_v3", loaders.badges);
   void startRefresh("reports", loaders.reports);
 }
 
@@ -93,7 +100,7 @@ export function listStatus() {
     subscriptions: statusOf("subscriptions"),
     transactions: statusOf("transactions"),
     recovery: statusOf("recovery"),
-    badges: statusOf("badges"),
+    badges: statusOf("badges_v3"),
     reports: statusOf("reports"),
   };
 }

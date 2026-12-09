@@ -2,7 +2,7 @@
 
 import { FilterSelect, type FilterOption } from "@/components/ui/FilterSelect";
 import { MonthRangePicker, type MonthRange } from "@/components/ui/MonthRangePicker";
-import { monthEnd, monthPresets, monthStart } from "../filters";
+import { monthEnd, monthPresetsSingle, monthStart } from "../filters";
 import type { ClubFilter, LiveFilters } from "../types";
 
 type FilterBarProps = {
@@ -19,17 +19,31 @@ type FilterBarProps = {
 };
 
 export function FilterBar({ filters, onChange, onReset, isDefault, today, clubs, actions }: FilterBarProps) {
-  // The figures are monthly, so the picker works in whole months; the filter keeps full dates.
-  const months: MonthRange = { from: filters.range.from.slice(0, 7), to: filters.range.to.slice(0, 7) };
-  const presets = monthPresets(today).map(({ label, from, to }) => ({ label, range: { from, to } }));
+  // Dashboard badges load one month at a time (API timeouts on wider windows).
+  const monthKey = filters.range.from.slice(0, 7);
+  const months: MonthRange = { from: monthKey, to: monthKey };
+  const presets = monthPresetsSingle(today).map(({ label, from, to }) => ({
+    label,
+    range: { from, to },
+  }));
 
-  function changeRange(range: MonthRange) {
-    onChange({ ...filters, range: { from: monthStart(range.from), to: monthEnd(range.to) } });
+  function changeMonth(range: MonthRange) {
+    const month = range.from.slice(0, 7);
+    onChange({
+      ...filters,
+      range: { from: monthStart(month), to: monthEnd(month) },
+    });
   }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <MonthRangePicker label="Date range" value={months} onChange={changeRange} presets={presets} />
+      <MonthRangePicker
+        label="Month"
+        value={months}
+        onChange={changeMonth}
+        presets={presets}
+        singleMonth
+      />
       <FilterSelect<ClubFilter>
         label="Club"
         value={filters.club}

@@ -21,6 +21,7 @@ export type RuleRow =
       description: string;
       value: string;
       options: { value: string; label: string }[];
+      lock?: string;
       tag?: string;
       disabled?: boolean;
       onChange: (next: string) => void;
@@ -65,7 +66,7 @@ export function RuleSection({
                   {row.tag}
                 </span>
               )}
-              {row.kind === "toggle" && row.lock && (
+              {row.lock && (
                 <span className="inline-flex h-5 items-center rounded-md bg-neutral-bg px-1.5 text-[11px] font-bold text-heading">
                   {row.lock}
                 </span>

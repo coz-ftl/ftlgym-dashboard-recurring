@@ -1,26 +1,29 @@
 /**
  * Cancellation rules — the minimum commitment, when members can cancel in the app, and what happens after.
- * Saved edits are kept in localStorage until a real API exists.
+ * Local draft/saved values stay in localStorage; commits go through Approvals.
  */
 
 export const CANCELLATION_STORAGE_KEY = "ftl-autopay-cancellation-settings";
+/** Configured row id in param_recurring_cancel_rules (for update approvals). */
+export const CANCELLATION_TABLE_ID_KEY = "ftl-autopay-cancellation-table-id";
+
+/** Fixed minimum commitment in monthly payments (UI is non-editable for now). */
+export const CANCELLATION_MINIMUM_COMMITMENT = 4;
+/** Fixed cancellation admin fee in Rupiah (UI is non-editable for now). */
+export const CANCELLATION_ADMIN_FEE = 600_000;
+/** Cancel button enabled after this many months / payments (UI is non-editable for now). */
+export const CANCELLATION_CANCEL_BUTTON_AFTER = 4;
 
 export type CancellationSettings = {
   /** Show "1 of 4" and the date cancellation opens in the app. */
   showPaymentProgress: boolean;
   /** One warning screen before AutoPay is cancelled. */
   confirmationRequired: boolean;
-  /** Offer something to keep the member, shown only after they confirm. */
-  retentionOffer: boolean;
-  /** Ask why the member is cancelling. One tap, skippable. */
-  askReason: boolean;
 };
 
 export const DEFAULT_CANCELLATION_SETTINGS: CancellationSettings = {
   showPaymentProgress: true,
   confirmationRequired: true,
-  retentionOffer: false,
-  askReason: true,
 };
 
 export function loadCancellationSettings(): CancellationSettings {
@@ -41,4 +44,22 @@ export function loadCancellationSettings(): CancellationSettings {
 export function saveCancellationSettings(settings: CancellationSettings): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(CANCELLATION_STORAGE_KEY, JSON.stringify(settings));
+}
+
+export function loadCancellationTableId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(CANCELLATION_TABLE_ID_KEY);
+    const id = raw?.trim();
+    return id ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCancellationTableId(tableId: string): void {
+  if (typeof window === "undefined") return;
+  const id = tableId.trim();
+  if (!id) return;
+  window.localStorage.setItem(CANCELLATION_TABLE_ID_KEY, id);
 }

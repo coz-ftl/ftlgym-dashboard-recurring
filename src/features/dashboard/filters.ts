@@ -55,6 +55,17 @@ export function monthPresets(today: string): { label: string; from: string; to: 
   ];
 }
 
+/** Single-month presets for the dashboard (one month only — keeps the badges API fast). */
+export function monthPresetsSingle(today: string): { label: string; from: string; to: string }[] {
+  const now = today.slice(0, 7);
+  return [
+    { label: "This month", from: now, to: now },
+    { label: "Last month", from: addMonthsToKey(now, -1), to: addMonthsToKey(now, -1) },
+    { label: "2 months ago", from: addMonthsToKey(now, -2), to: addMonthsToKey(now, -2) },
+    { label: "3 months ago", from: addMonthsToKey(now, -3), to: addMonthsToKey(now, -3) },
+  ];
+}
+
 /** Start of the live dashboard: the month of `today`, all clubs. */
 export function liveDefaults(today: string): LiveFilters {
   const month = today.slice(0, 7);

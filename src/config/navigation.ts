@@ -4,13 +4,12 @@ export type NavIcon =
   | "transactions"
   | "recovery"
   | "reports"
+  | "plans"
   | "billing"
   | "recoveryRules"
-  | "paymentMethods"
   | "protection"
   | "eligibility"
   | "cancellation"
-  | "notifications"
   | "system"
   | "audit"
   | "approvals";
@@ -86,6 +85,15 @@ export const navGroups: NavGroup[] = [
     title: "Configuration",
     items: [
       {
+        id: "membership-plans",
+        label: "Membership Plans",
+        title: "Membership Plans",
+        description:
+          "Plans members can buy with Monthly AutoPay in the FTL Stride App. Price and protection changes go to Approvals before they take effect.",
+        href: "/membership-plans",
+        icon: "plans",
+      },
+      {
         id: "billing-rules",
         label: "Billing Rules",
         title: "Billing Rules",
@@ -102,15 +110,6 @@ export const navGroups: NavGroup[] = [
           "What happens after a recurring payment fails: grace period, automatic retries, suspension and reactivation.",
         href: "/recovery-rules",
         icon: "recoveryRules",
-      },
-      {
-        id: "payment-methods",
-        label: "Payment Methods",
-        title: "Payment Methods",
-        description:
-          "Which cards members can use, and how card data is verified and protected.",
-        href: "/payment-methods",
-        icon: "paymentMethods",
       },
       {
         id: "price-protection",
@@ -143,8 +142,7 @@ export const navGroups: NavGroup[] = [
         id: "system-settings",
         label: "System Settings",
         title: "System Settings",
-        description:
-          "Integrations, webhooks, retry queue and emergency controls. Secrets are never shown in full.",
+        description: "Live status of the gateway, GymMaster sync, webhooks and retry queue.",
         href: "/system-settings",
         icon: "system",
       },
@@ -170,7 +168,6 @@ export const navGroups: NavGroup[] = [
           "Sensitive pricing, billing and membership changes waiting for a decision.",
         href: "/approvals",
         icon: "approvals",
-        badge: "2",
       },
     ],
   },
